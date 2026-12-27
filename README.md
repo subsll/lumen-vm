@@ -176,6 +176,7 @@ Run these as `user`:
 | `lumen vpn import FILE` | Load a ProtonVPN file |
 | `lumen leaktest` | Run the leak tests |
 | `lumen tools` | Pick a tool from a menu and start it |
+| `lumen update` | Show what changed in the newest release, and install it if you approve |
 | `osint-tools` | List the installed tools and the modes they work in |
 | `librewolf` | Open the browser, with a separate profile for each mode |
 
@@ -205,7 +206,19 @@ Use these tools only where you are allowed to, and follow the law and the terms 
 
 ## Updating
 
-Nothing updates itself. The [toolkit README](lumen-osint/README.md#update) says where each version is pinned. Review a change, copy the new files into the base VM, run the toolkit installer again and seal the VM. Add `--update` to also take the newest LibreWolf and Debian packages.
+Nothing updates itself. In the base VM, in ProtonVPN mode, run:
+
+```
+lumen update
+```
+
+It asks for the root password, downloads the newest [release](https://github.com/subsll/lumen-vm/releases) and shows every changed line compared with what you have. Nothing is installed until you type `yes`. Use `lumen update --diff` to only look. If the network lock changed, restart the VM and run the leak tests on a clone again. Then seal the base VM.
+
+The diff shows new version numbers and checksums of the tools, not the tools' own code. For Go tools it also prints links to their code changes on GitHub.
+
+LibreWolf and Debian packages are not part of a release. To take their newest versions, run `bash /usr/local/share/lumen/src/lumen-osint/install.sh --update` as root.
+
+**To publish an update,** commit it and create a release with a higher number, for example `gh release create v1.1.0 --generate-notes`. The [toolkit README](lumen-osint/README.md#update) says where each version is pinned.
 
 ## Troubleshooting
 
@@ -232,9 +245,9 @@ Nothing updates itself. The [toolkit README](lumen-osint/README.md#update) says 
 
 - **In UTM on an M-series Mac, with Debian 13 and GNOME:** the network lock, the toolkit and the top bar icon install, the tool menu opens, and the VM connects through ProtonVPN.
 - **In simulated setups:** the network lock, mode switching, dropped connections and leak tests, with a simulated ProtonVPN server and a private Tor network.
-- **In Debian 13 containers:** the full toolkit install on Intel, running it again, repairing damaged tools, and the tool menu in all three modes. The command-line tools and LibreWolf were also installed on emulated arm64.
+- **In Debian 13 containers:** the full toolkit install on Intel, running it again, repairing damaged tools, the tool menu in all three modes, and `lumen update` with test releases. The command-line tools and LibreWolf were also installed on emulated arm64.
 
-**Not confirmed yet:** the leak tests in UTM with the real ProtonVPN and Tor networks, switching to the real Tor network, searches that need a login or API key, the Xfce desktop on screen, and these steps from start to finish on one new VM.
+**Not confirmed yet:** `lumen update` with a real release from GitHub, the leak tests in UTM with the real ProtonVPN and Tor networks, switching to the real Tor network, searches that need a login or API key, the Xfce desktop on screen, and these steps from start to finish on one new VM.
 
 ## Licence
 

@@ -27,7 +27,11 @@ In Tor mode `subsoil` runs only with `--passive` and `envelode` only with `--no-
 
 ## Update
 
-Nothing updates itself; the tools' own update checks are off where they can be switched off. (Sherlock, GHunt and Waymore still ask GitHub for the newest version number when run.) An update is a change to these files, reviewed and then installed by running `install.sh` again in the base image. Add `--update` to also take the newest LibreWolf and Debian packages:
+Nothing updates itself; the tools' own update checks are off where they can be switched off. (Sherlock, GHunt and Waymore still ask GitHub for the newest version number when run.) `lumen update` fetches the newest release of [lumen-vm](https://github.com/subsll/lumen-vm), shows what changed and installs it only after you type `yes`. `lumen update --diff` only shows the changes. It asks for the root password and needs ProtonVPN mode. The last installed version is kept in `/usr/local/share/lumen` for the comparison.
+
+LibreWolf and Debian packages are not part of a release. Running `install.sh --update` as root takes their newest versions.
+
+These files hold the versions. Change them to make a new release:
 
 | File | Pins |
 | --- | --- |
@@ -47,6 +51,7 @@ LibreWolf and Debian packages are not pinned here. They are signed, and take the
 - Running the installer again: nothing is reinstalled when all is present, and a damaged tool is repaired.
 - Every command in locked, ProtonVPN and simulated Tor mode. In Tor mode their connections went to the Tor port with the site name unresolved.
 - The menu in a terminal, in all three modes.
+- `lumen update` with test releases: approved, declined, failed, damaged, older and nothing new. Downloading a real release from GitHub has not been tried yet.
 - LibreWolf in both modes on Intel: all five add-ons active, Tor proxy in use. On arm64 it was installed and started only to show its version.
 
 Not tested yet: a real UTM VM, the Xfce desktop on screen, the real Tor and ProtonVPN networks, and searches that need a login or API key.

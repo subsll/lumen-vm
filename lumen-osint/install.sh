@@ -25,6 +25,7 @@ U
   exit "${1:-2}"
 }
 desktop=1 browser=1 tools=1 update=0
+options=$(for a in "$@"; do [ "$a" = --update ] || printf "%s " "$a"; done)
 for a in "$@"; do case $a in
   --no-desktop) desktop=0 ;; --no-browser) browser=0 ;; --no-tools) tools=0 ;; --update) update=1 ;;
   -h|--help) usage 0 ;; *) usage ;;
@@ -85,7 +86,7 @@ fi
 
 step "Debian packages"
 pkgs="ca-certificates curl git gnupg python3 python3-venv torsocks whois bind9-dnsutils \
-  libimage-exiftool-perl mat2 ffmpeg mediainfo poppler-utils tesseract-ocr jq zip unzip"
+  libimage-exiftool-perl mat2 ffmpeg mediainfo poppler-utils tesseract-ocr jq zip unzip less"
 [ "$need_go" = 0 ] || pkgs="$pkgs golang-go"
 [ "$desktop" = 0 ] || pkgs="$pkgs xserver-xorg-core xserver-xorg-input-libinput xinit xauth x11-xserver-utils \
   dbus-user-session dbus-x11 libpam-systemd xfce4-session xfwm4 xfdesktop4 xfce4-panel xfce4-settings \
@@ -192,6 +193,17 @@ touch /etc/lumen/close-on-switch
 { awk -F'\t' '!/^#/ && NF && $3 != "offline" {print $1}' wrap.tsv; echo librewolf; } | while read -r n; do
   grep -qxF -- "$n" /etc/lumen/close-on-switch || echo "$n" >> /etc/lumen/close-on-switch
 done
+
+if [ "$tools" = 1 ]; then
+  # Keep a copy of what was installed, so lumen update can show the differences.
+  kept=/usr/local/share/lumen
+  install -d -m 755 "$kept/src"
+  rm -rf "$kept/src/lumen-osint.new"
+  cp -r . "$kept/src/lumen-osint.new"
+  rm -rf "$kept/src/lumen-osint"
+  mv "$kept/src/lumen-osint.new" "$kept/src/lumen-osint"
+  echo "$options" > "$kept/osint-options"
+fi
 
 [ "${LUMEN_SKIP_APT:-}" = 1 ] || apt-get clean
 step "Done"

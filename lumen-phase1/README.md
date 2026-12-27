@@ -18,6 +18,7 @@ Log in as `user`:
 | `lumen lock` | Cut the network |
 | `lumen status` | Current mode |
 | `lumen tools` | Menu of the OSINT tools (after installing the toolkit) |
+| `lumen update` | Review the newest release and install it (after installing the toolkit) |
 | `lumen leaktest` | Try to break out in every mode |
 
 Switching mode closes the programs listed in `/etc/lumen/close-on-switch`.

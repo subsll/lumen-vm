@@ -1,0 +1,354 @@
+#!/usr/bin/python3 -IXutf8
+"""lumen update: fetch the newest release, show what changed, install it after approval.
+
+Runs as root. What is shown is exactly what is installed: the release is
+downloaded once into a folder only root can write to, compared with the copy of
+the last installed version, and installed from that same folder.
+"""
+import difflib
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+REPO = "https://github.com/subsll/lumen-vm"
+STATE = "/usr/local/share/lumen"      # last installed sources and version
+BASE = STATE + "/src"
+OSINT, INDICATOR, PHASE1 = "lumen-osint", "lumen-indicator", "lumen-phase1"
+PARTS = (OSINT, INDICATOR, PHASE1)    # install order: phase 1 cuts the network, so it goes last
+INERT = {"README.md", "mac-capture.sh"}   # not used inside the VM
+MAX_BYTES = 50_000_000
+# Characters that could hide or reorder text on the screen.
+HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
+
+
+class Stop(Exception):
+    pass
+
+
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def curl(*args):
+    cmd = ["curl", "-sS", "--proto", "=https", "--retry", "2", "--connect-timeout", "20", "--max-time", "300"]
+    p = subprocess.run(cmd + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if p.returncode:
+        raise Stop(f"could not reach GitHub: {clean(p.stderr.strip())}")
+    return p.stdout
+
+
+def latest():
+    """The tag of the newest release. The web address is used because the API limits shared VPN addresses."""
+    code, _, target = curl("-o", "/dev/null", "-w", "%{http_code} %{redirect_url}",
+                           REPO + "/releases/latest").partition(" ")
+    tag = target.partition("/releases/tag/")[2].strip()
+    if code == "404":
+        raise Stop(f"{REPO} was not found; it must be public")
+    if not tag and code.startswith("3"):
+        raise Stop(f"{REPO} has no release yet")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}", tag):
+        raise Stop(f"unexpected answer from GitHub ({code})")
+    return tag
+
+
+def number(tag):
+    m = re.fullmatch(r"v?(\d+(?:\.\d+)*)", tag)
+    return [int(n) for n in m[1].split(".")] if m else None
+
+
+def fetch(tag, folder):
+    """Download a release and unpack its parts. Return the commit it was made from."""
+    archive = os.path.join(folder, "release.tar.gz")
+    curl("-fL", "--max-filesize", str(MAX_BYTES), "-o", archive, f"{REPO}/archive/refs/tags/{tag}.tar.gz")
+    new = os.path.join(folder, "new")
+    os.mkdir(new)
+    total = 0
+    try:
+        with tarfile.open(archive) as tar:
+            for m in tar:
+                name = m.name.partition("/")[2]
+                if name.split("/")[0] not in PARTS:
+                    continue
+                if not (m.isfile() or m.isdir()):
+                    raise Stop(f"the release holds a link or special file: {clean(name)}")
+                total += m.size
+                if total > MAX_BYTES:
+                    raise Stop("the release is unexpectedly large")
+                m.name = name
+                tar.extract(m, new, filter="data")
+            commit = tar.pax_headers.get("comment", "")
+    except (tarfile.TarError, EOFError, OSError) as e:
+        raise Stop(f"the download is damaged: {e}")
+    for part in (OSINT, PHASE1):
+        if not os.path.isfile(f"{new}/{part}/install.sh"):
+            raise Stop(f"the release has no {part}/install.sh")
+    return new, commit if re.fullmatch(r"[0-9a-f]{40}", commit) else "unknown"
+
+
+def files(folder):
+    found = {}
+    for path, _, names in os.walk(folder):
+        for n in names:
+            full = os.path.join(path, n)
+            with open(full, "rb") as f:
+                found[os.path.relpath(full, folder)] = f.read()
+    return found
+
+
+def installed_programs(part, new):
+    """Whether the programs of a part are already installed exactly as in the release."""
+    user = read("/etc/lumen/user").encode()
+    for name, data in files(f"{new}/{part}/files").items():
+        base = os.path.basename(name)
+        if base.endswith(".service"):
+            target = "/etc/systemd/system/" + base
+        elif base.endswith(".rules"):
+            target, data = "/etc/polkit-1/rules.d/" + base, data.replace(b"@USER@", user)
+        elif name.startswith("lumen-status@lumen/"):
+            target = "/usr/share/gnome-shell/extensions/" + name
+        else:
+            target = {"lumen": "/usr/local/bin/lumen", "torrc": "/etc/lumen/torrc",
+                      "dhcp-event": "/usr/local/lib/lumen/dhcp-event"}.get(name, "/usr/local/sbin/" + base)
+        try:
+            with open(target, "rb") as f:
+                if f.read() != data:
+                    return False
+        except OSError:
+            return False
+    return True
+
+
+def clean(text):
+    """Make every character that could disguise text visible."""
+    return HIDDEN.sub(lambda m: f"<U+{ord(m[0]):04X}>", text)
+
+
+def lines(data):
+    if not data:
+        return []
+    found = data.decode("utf-8", "backslashreplace").split("\n")
+    if found[-1]:
+        found.append("(no line end at the end of the file)")
+    else:
+        found.pop()
+    return [clean(l) for l in found]
+
+
+def compare(part, old, new):
+    """Return (lines of the diff, summary lines) for one part."""
+    out, summary = [], []
+    for name in sorted(old.keys() | new.keys()):
+        a, b = old.get(name), new.get(name)
+        if a == b:
+            continue
+        shown = clean(f"{part}/{name}")
+        what = "new file" if a is None else "removed" if b is None else "changed"
+        if b"\0" in (a or b"") + (b or b""):
+            digest = hashlib.sha256(b or b"").hexdigest()
+            out += [f"--- {shown}", f"+++ {shown}", f"@@ not text, {what}, sha256 {digest} @@"]
+            summary.append(f"  {shown}: {what}, NOT TEXT")
+            continue
+        diff = list(difflib.unified_diff(lines(a or b""), lines(b or b""), f"{shown} (installed)",
+                                         f"{shown} (release)", lineterm=""))
+        plus = sum(l.startswith("+") for l in diff[2:])
+        minus = sum(l.startswith("-") for l in diff[2:])
+        out += diff
+        summary.append(f"  {shown}: {what}, +{plus} -{minus}")
+    return out, summary
+
+
+def pins(tree):
+    """The pinned versions in the toolkit: {name: (version, Go module or None)}."""
+    text = lambda name: tree.get(name, b"").decode("utf-8", "replace")
+    found = {}
+    for row in text("go.tsv").splitlines():
+        f = row.split("\t")
+        if len(f) > 1 and "@" in f[1] and not row.startswith("#"):
+            module, _, version = f[1].rpartition("@")
+            found[f[0]] = (version, module)
+    for row in text("addons.tsv").splitlines():
+        f = row.split("\t")
+        if len(f) > 2 and not row.startswith("#"):
+            found["add-on " + f[0]] = (f[2], None)
+    for name in tree:
+        if name.startswith("locks/"):
+            tool = name[6:].removesuffix(".txt")
+            for m in re.finditer(r"^([A-Za-z0-9_.-]+)==(\S+)", text(name), re.M):
+                found[f"{tool}: {m[1]}" if m[1] != tool else tool] = (m[2], None)
+    return found
+
+
+def version_changes(old, new):
+    old, new, out = pins(old), pins(new), []
+    for name in sorted(old.keys() | new.keys()):
+        a, module = old.get(name, ("not installed", None))
+        b, module = new.get(name, ("removed", module))
+        if a == b:
+            continue
+        out.append(clean(f"  {name}: {a} -> {b}"))
+        repo = re.match(r"github\.com/[\w.-]+/[\w.-]+", module or "")
+        if repo and name in old and name in new:
+            # A version made from a commit ends in that commit.
+            a, b = (re.sub(r"^v.*[-.]\d{14}-([0-9a-f]{12})$", r"\1", v) for v in (a, b))
+            out.append(clean(f"      its code changes: https://{repo[0]}/compare/{a}...{b}"))
+    return out
+
+
+def show(text):
+    if sys.stdout.isatty() and shutil.which("less"):
+        env = {**os.environ, "LESSCHARSET": "utf-8", "LESSSECURE": "1", "LESSHISTFILE": "-"}
+        subprocess.run(["less", "-R", "-X", "-F"], input=text.encode("utf-8"), env=env)
+    else:
+        print(text)
+
+
+def colour(line):
+    if not sys.stdout.isatty():
+        return line
+    code = {"+": "32", "-": "31", "@": "36"}.get(line[:1])
+    if line.startswith(("--- ", "+++ ")):
+        code = "1"
+    return f"\033[{code}m{line}\033[0m" if code else line
+
+
+def keep(part, new):
+    """Remember what was installed, for the next comparison."""
+    os.makedirs(BASE, mode=0o755, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=f".{part}.", dir=BASE)
+    shutil.copytree(f"{new}/{part}", tmp, dirs_exist_ok=True)
+    os.chmod(tmp, 0o755)
+    shutil.rmtree(f"{BASE}/{part}", ignore_errors=True)
+    os.rename(tmp, f"{BASE}/{part}")
+
+
+def install(part, new):
+    cmd = ["bash", f"{new}/{part}/install.sh"]
+    if part == PHASE1:
+        cmd.append(read("/etc/lumen/user"))
+    elif part == OSINT:
+        cmd += read(STATE + "/osint-options").split()
+    print(f"\n######## Installing {part}", flush=True)
+    code = subprocess.run(cmd).returncode
+    if code:
+        raise Stop(f"{part} did not install (code {code}). Fix the problem shown above and run lumen update again")
+    keep(part, new)
+
+
+def done(tag):
+    os.makedirs(STATE, mode=0o755, exist_ok=True)
+    with open(STATE + "/version", "w") as f:
+        f.write(tag + "\n")
+
+
+def update(only_diff, folder):
+    mode = read("/run/lumen/mode", "locked")
+    if mode != "vpn":
+        raise Stop(f"updating needs ProtonVPN mode (now: {clean(mode)}); run: lumen mode vpn")
+    have = read(STATE + "/version")
+    print(f"Looking for the newest release of {REPO}", flush=True)
+    tag = latest()
+    if have and number(have) and number(tag) and number(tag) < number(have):
+        raise Stop(f"the newest release ({tag}) is older than what you have ({have}); nothing was changed")
+    new, commit = fetch(tag, folder)
+
+    diff, summary, todo, adopt, versions = [], [], [], [], []
+    for part in PARTS:
+        if not os.path.isdir(f"{new}/{part}"):
+            continue
+        if part == INDICATOR and not os.path.exists("/usr/local/sbin/lumen-watch"):
+            print(f"{part} is not installed here, so it is left out.")
+            continue
+        theirs = files(f"{new}/{part}")
+        known = os.path.isdir(f"{BASE}/{part}")
+        if not known and part != OSINT and installed_programs(part, new):
+            adopt.append(part)
+            continue
+        ours = files(f"{BASE}/{part}") if known else {}
+        d, s = compare(part, ours, theirs)
+        if not s:
+            continue
+        if not known:
+            s.insert(0, f"  {part}: no copy of the installed version was kept, so all of it is shown as new")
+        diff += d
+        summary += s
+        if part == OSINT and known:
+            versions = version_changes(ours, theirs)
+        used = {n for n in ours.keys() | theirs.keys() if ours.get(n) != theirs.get(n)} - INERT
+        (todo if used else adopt).append(part)
+
+    if not diff:
+        if not only_diff:
+            for part in adopt:
+                keep(part, new)
+            done(tag)
+        print(f"You are up to date with {tag}.")
+        return
+
+    text = [f"Release {tag}, commit {commit}", f"Installed: {have or 'unknown'}",
+            f"Release notes: {REPO}/releases/tag/{tag}", "", "Changed files:"] + summary
+    if versions:
+        text += ["", "Changed versions:"] + versions
+        text += ["", "The diff shows the new version numbers and checksums of these tools, not their own code."]
+    print("\n" + "\n".join(text) + "\n")
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        input("Press Enter to read the diff (q closes it). ")
+    show("\n".join(colour(l) for l in diff))
+    if only_diff:
+        print("\nNothing was installed. To install it: lumen update")
+        return
+    if not sys.stdin.isatty():
+        raise Stop("approval needs a terminal; nothing was installed")
+
+    print(f"\nThis installs {tag} in this VM: {', '.join(todo) or 'documentation only'}.")
+    print("Do this in the base VM, not in a case clone.")
+    if PHASE1 in todo:
+        print("The network lock is part of it, so the VM must restart afterwards.")
+    if input(f"Type yes to install {tag}, or anything else to stop: ").strip().lower() != "yes":
+        print("Stopped. Nothing was changed.")
+        return
+    for part in todo:
+        install(part, new)
+    for part in adopt:
+        keep(part, new)
+    done(tag)
+    print(f"\nUpdated to {tag}.")
+    if PHASE1 in todo:
+        print("Restart now, because the network stays unusable until then: systemctl reboot")
+    print("Then run lumen leaktest on a clone, and seal the base VM again." if PHASE1 in todo
+          else "Seal the base VM again before you clone it.")
+
+
+def main():
+    args = sys.argv[1:]
+    if args not in ([], ["--diff"]):
+        print("usage: lumen update [--diff]", file=sys.stderr)
+        return 2
+    if os.getuid() != 0:
+        print("lumen update: run this as root (su -)", file=sys.stderr)
+        return 1
+    os.umask(0o022)
+    folder = tempfile.mkdtemp(prefix="lumen-update.", dir="/var/tmp")   # only root can enter it
+    try:
+        update(bool(args), folder)
+        return 0
+    except Stop as e:
+        print(f"lumen update: {e}.", file=sys.stderr)
+    except (EOFError, KeyboardInterrupt):
+        print("\nlumen update: stopped.", file=sys.stderr)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return 1
+
+
+if __name__ == "__main__":
+    os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    sys.exit(main())

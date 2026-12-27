@@ -9,6 +9,7 @@ lumen mode vpn            switch to ProtonVPN (setup and updates)
 lumen lock                cut the network
 lumen vpn import FILE     load a ProtonVPN WireGuard file
 lumen tools               choose and start an OSINT tool from a menu
+lumen update [--diff]     review the newest release and install it
 lumen leaktest            run the leak tests in every mode
 U
   exit "${1:-2}"
@@ -21,6 +22,7 @@ case "$*" in
   "vpn import "*) [ $# -eq 3 ] || usage; [ -r "$3" ] || { echo "lumen: cannot read $3" >&2; exit 1; }
               exec sudo "$G" vpn-import < "$3" ;;
   tools)      exec /usr/local/bin/lumen-tools ;;
+  update|"update --diff") exec su - root -c "/usr/local/sbin/lumen-update ${2:-}" ;;
   help|-h|--help) usage 0 ;;
   *) usage ;;
 esac

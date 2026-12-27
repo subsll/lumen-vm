@@ -1,6 +1,6 @@
 #!/bin/bash
-# Installs the tool menu and adds "lumen tools" to the phase 1 command.
-# install.sh runs this too. Run it alone, as root, to add only the menu.
+# Installs the tool menu and the updater, and adds "lumen tools" and "lumen update" to the phase 1 command.
+# install.sh runs this too. Run it alone, as root, to add only these.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
@@ -12,22 +12,34 @@ die() { echo "menu: $*" >&2; exit 1; }
 install -d -m 755 /opt/lumen-osint /usr/local/bin
 install -m 644 menu.tsv /opt/lumen-osint/menu.tsv
 install -m 755 files/lumen-tools /usr/local/bin/lumen-tools
+install -d -m 755 /usr/local/sbin
+install -m 755 files/lumen-update /usr/local/sbin/lumen-update
 
-# Insert two lines instead of replacing the file, so other changes to it stay.
+# Insert the missing lines instead of replacing the file, so other changes to it stay.
 cmd=/usr/local/bin/lumen
 if [ ! -e "$cmd" ]; then
   echo "Phase 1 is not installed here, so start the menu with: lumen-tools"
-elif grep -q '^ *tools)' "$cmd"; then
+elif grep -q '^ *tools)' "$cmd" && grep -q '^ *update|' "$cmd"; then
   echo "Ready. Start the menu with: lumen tools"
 else
   new=$(mktemp "$cmd.XXXXXX")
   trap 'rm -f "$new"' EXIT
-  awk '
-    /^lumen leaktest / && !u { print "lumen tools               choose and start an OSINT tool from a menu"; u=1 }
-    /^  help\|-h\|--help\)/ && !c { print "  tools)      exec /usr/local/bin/lumen-tools ;;"; c=1 }
+  if ! awk '
+    NR == FNR { if (/^ *tools\)/) t=1; if (/^ *update\|/) p=1; next }
+    /^lumen leaktest / && !u {
+      if (!t) print "lumen tools               choose and start an OSINT tool from a menu"
+      if (!p) print "lumen update [--diff]     review the newest release and install it"
+      u=1
+    }
+    /^  help\|-h\|--help\)/ && !c {
+      if (!t) print "  tools)      exec /usr/local/bin/lumen-tools ;;"
+      if (!p) print "  update|\"update --diff\") exec su - root -c \"/usr/local/sbin/lumen-update ${2:-}\" ;;"
+      c=1
+    }
     { print }
-    END { exit !(u && c) }' "$cmd" > "$new" && sh -n "$new" ||
+    END { exit !(u && c) }' "$cmd" "$cmd" > "$new" || ! sh -n "$new"; then
     die "$cmd looks different than expected and was not changed; start the menu with: lumen-tools"
+  fi
   chmod 755 "$new"
   mv "$new" "$cmd"
   trap - EXIT

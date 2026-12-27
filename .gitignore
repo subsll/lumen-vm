@@ -1,0 +1,9 @@
+# Never commit VPN files, keys or network recordings
+*.conf
+*.key
+*.pcap
+relays.txt
+
+# Packages and system files
+*.tar.gz
+.DS_Store

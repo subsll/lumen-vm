@@ -1,0 +1,14 @@
+#!/bin/sh
+# Lists the installed OSINT tools, their versions and the modes they work in.
+base=/opt/lumen-osint
+awk -F'\t' '
+  FILENAME ~ /installed/ { v[$1]=$2; next }
+  /^#/ { next }
+  {
+    works = "Tor and ProtonVPN"
+    if ($3 == "no") works = "ProtonVPN only"
+    if ($3 == "offline") works = "always, uses no network"
+    if (sub(/^partial=/, "", $3)) works = "ProtonVPN; in Tor only with " $3
+    printf "%-14s %-14.14s %s\n", $1, v[$1], works
+  }
+' "$base/installed.tsv" "$base/wrap.tsv"

@@ -1,0 +1,25 @@
+# command	program	how it uses Tor	Tor port	arguments always added	extra environment
+# Tor: torsocks | proxy=FLAG | env=VARIABLE | no (refuses to run in Tor mode)
+#      partial=FLAG (needs direct DNS unless FLAG is given) | offline (never uses the network)
+sherlock	venv/sherlock/bin/sherlock	torsocks	9053	--local	-
+maigret	venv/maigret/bin/maigret	proxy=--proxy	9053	--no-autoupdate	-
+user-scanner	venv/user-scanner/bin/user-scanner	torsocks	9053	-	-
+ghunt	venv/ghunt/bin/ghunt	torsocks	9054	-	-
+instaloader	venv/instaloader/bin/instaloader	torsocks	9055	-	-
+twscrape	venv/twscrape/bin/twscrape	env=TWS_PROXY	9056	-	-
+waymore	venv/waymore/bin/waymore	torsocks	9057	-	-
+dnstwist	venv/dnstwist/bin/dnstwist	torsocks	9057	-	-
+shodan	venv/shodan/bin/shodan	torsocks	9057	-	PYTHONWARNINGS=ignore
+yt-dlp	venv/yt-dlp/bin/yt-dlp	torsocks	9058	-	-
+gallery-dl	venv/gallery-dl/bin/gallery-dl	torsocks	9058	-	-
+subfinder	bin/subfinder	proxy=-proxy	9057	-duc	-
+httpx	bin/httpx	proxy=-proxy	9057	-duc	-
+gau	bin/gau	proxy=--proxy	9057	-	-
+whois	/usr/bin/whois	torsocks	9057	-	-
+dnsx	bin/dnsx	no	-	-duc	-
+amass	bin/amass	no	-	-	-
+theHarvester	venv/theharvester/bin/theHarvester	no	-	-	-
+subsoil	bin/subsoil	partial=--passive	9057	-	-
+envelode	bin/envelode	partial=--no-dns	9057	-	-
+stratum	bin/stratum	offline	-	-	-
+metacairn	bin/metacairn	offline	-	-	-

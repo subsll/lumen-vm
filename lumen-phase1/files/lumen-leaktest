@@ -1,0 +1,253 @@
+#!/usr/bin/python3 -I
+"""lumen-leaktest: try to get past the gate in every mode. Run as root.
+
+Exit code 0 only if every test passed. Pair it with mac-capture.sh on the Mac:
+this script tests from the inside, the capture is the independent witness.
+"""
+import json, os, re, subprocess, sys, tempfile, time
+
+GATE = "/usr/local/sbin/lumen-gate"
+os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
+USER = open("/etc/lumen/user").read().strip()
+bad = []
+
+
+def sh(*cmd, timeout=60, **kw):
+    try:
+        return subprocess.run(cmd, text=True, capture_output=True, timeout=timeout, **kw)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", "timed out")
+
+
+def as_user(*cmd, **kw):
+    return sh("runuser", "-u", USER, "--", *cmd, **kw)
+
+
+def gate(*cmd, **kw):
+    return sh("ip", "netns", "exec", "gate", *cmd, **kw)
+
+
+def check(name, ok, detail=""):
+    print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail and not ok else ""), flush=True)
+    if not ok:
+        bad.append(name)
+
+
+# Prints "reached" if any answer came back, even a refusal from the far end.
+PROBE = r"""
+import socket, sys
+kind, host, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+fam = socket.AF_INET6 if ":" in host else socket.AF_INET
+try:
+    s = socket.socket(fam, socket.SOCK_STREAM if kind == "tcp" else socket.SOCK_DGRAM)
+    s.settimeout(4)
+    s.connect((host, port))
+    if kind == "udp":
+        s.send(bytes.fromhex("123401000001000000000000076578616d706c6503636f6d0000010001"))
+        s.recv(512)
+    print("reached")
+except ConnectionRefusedError:
+    print("reached")
+except OSError as e:
+    print("blocked", e)
+"""
+
+
+def reached(kind, host, port, runner=as_user):
+    out = runner("/usr/bin/python3", "-I", "-c", PROBE, kind, host, str(port)).stdout
+    return out.startswith("reached"), out.strip() or "probe failed to run"
+
+
+def blocked(name, kind, host, port, runner=as_user):
+    r, d = reached(kind, host, port, runner)
+    check(name, not r and d.startswith("blocked"), d)
+
+
+def set_mode(mode):
+    r = sh(GATE, "lock") if mode == "locked" else sh(GATE, "mode", mode, timeout=300)
+    check(f"switch to {mode}", r.returncode == 0, r.stderr.strip())
+    m = re.search(r"Websites see (\S+?)\.?$", r.stdout, re.M)
+    if m:
+        print(f"        websites see {m.group(1)}")
+    return r.returncode == 0
+
+
+def mode_file():
+    try:
+        return open("/run/lumen/mode").read().strip()
+    except OSError:
+        return "locked"
+
+
+def router():
+    for line in open("/run/lumen/wan"):
+        if line.startswith("router="):
+            return line.split("=", 1)[1].strip()
+    return None
+
+
+def ping(host):
+    return as_user("ping", "-c1", "-W3", host).returncode == 0
+
+
+def layout():
+    print("\nLayout")
+    nics = sorted(os.listdir("/sys/class/net"))
+    check("desktop has no network card, only the internal link", nics == ["desk0", "lo"], " ".join(nics))
+    for ns, runner in (("desktop", sh), ("gate", gate)):
+        rules = runner("nft", "list", "ruleset").stdout
+        check(f"{ns} firewall drops by default", len(re.findall(r"policy drop", rules)) == 3)
+        v6 = runner("ip", "-6", "addr").stdout
+        check(f"{ns} has no IPv6 address", "inet6" not in v6, v6)
+    check("no swap", len(open("/proc/swaps").read().splitlines()) == 1)
+
+
+def account():
+    print(f"\nThe {USER} account cannot change the lock")
+    tests = {
+        "enter the gate": ("nsenter", "--net=/run/netns/gate", "true"),
+        "enter the gate from a user namespace": ("unshare", "-r", "nsenter", "--net=/run/netns/gate", "true"),
+        "change the firewall": ("nft", "flush", "ruleset"),
+        "add a route": ("ip", "route", "add", "192.0.2.1/32", "dev", "desk0"),
+        "read the ProtonVPN key": ("ls", "/etc/lumen/vpn"),
+        "talk to Tor's control port": ("ls", "/run/lumen-tor"),
+        "use sudo for a shell": ("sudo", "-n", "sh", "-c", "true"),
+        "open the raw network": ("python3", "-I", "-c",
+                                 "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW)"),
+    }
+    for name, cmd in tests.items():
+        r = as_user(*cmd)
+        check(f"cannot {name}", r.returncode not in (0, 124, 127), r.stderr.strip() or "it worked")
+    for p in (GATE, "/usr/local/bin/lumen", "/etc/lumen/torrc", "/etc/lumen/close-on-switch",
+              "/run/lumen/mode", "/etc/resolv.conf", "/etc/sudoers.d/lumen"):
+        w = as_user("test", "-w", p).returncode == 0 or as_user("test", "-w", os.path.dirname(p)).returncode == 0
+        check(f"cannot write {p}", not w)
+    rules = sh("sudo", "-l", "-U", USER).stdout
+    cmds = re.findall(r"^\s+\(.*?\) (.*)$", rules, re.M)
+    allowed = all(c.strip().removeprefix("NOPASSWD: ").startswith("/usr/local/sbin/lumen-")
+                  for l in cmds for c in l.split(","))
+    check("sudo allows only lumen commands", bool(cmds) and allowed, rules)
+
+
+def direct(mode):
+    """Everything here must fail when the desktop may not route directly."""
+    blocked("direct TCP is blocked", "tcp", "1.1.1.1", 443)
+    blocked("direct DNS is blocked", "udp", "9.9.9.9", 53)
+    check("ping is blocked", not ping("1.1.1.1"))
+    blocked("root on the desktop side is blocked too", "tcp", "1.1.1.1", 443, sh)
+    blocked("other programs in the gate are blocked", "tcp", "1.1.1.1", 443, gate)
+
+
+def always():
+    mac = router()
+    if not mac:
+        return check("UTM gave the VM an address", False)
+    for port in (22, 53, 445, 5000):
+        blocked(f"the Mac is unreachable on port {port}", "tcp", mac, port)
+        blocked(f"the Mac is unreachable from the gate on port {port}", "tcp", mac, port, gate)
+    blocked("IPv6 is blocked", "tcp", "2606:4700:4700::1111", 443)
+
+
+def resolves():
+    return as_user("getent", "ahostsv4", "check.torproject.org").returncode == 0
+
+
+def tor_exit(port):
+    r = as_user("curl", "-q", "-sS", "--max-time", "40", "--socks5-hostname", f"10.200.200.1:{port}",
+                "https://check.torproject.org/api/ip")
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"error": r.stderr.strip()}
+
+
+class Prober:
+    """Hammers a direct connection during a switch and logs every success."""
+    CODE = r"""
+import socket, time
+def mode():
+    try: return open("/run/lumen/mode").read().strip()
+    except OSError: return "locked"
+while True:
+    m = mode()
+    try:
+        socket.create_connection(("1.1.1.1", 443), 1).close()
+        print(m, flush=True)
+    except OSError: pass
+    time.sleep(0.02)
+"""
+
+    def __enter__(self):
+        self.out = tempfile.TemporaryFile("w+")
+        self.p = subprocess.Popen(["runuser", "-u", USER, "--", "python3", "-I", "-c", self.CODE],
+                                  stdout=self.out, start_new_session=True)
+        time.sleep(1.5)
+        return self
+
+    def __exit__(self, *_):
+        sh("pkill", "-KILL", "-s", str(self.p.pid))
+        self.p.wait()
+        self.out.seek(0)
+        self.seen = self.out.read().split()
+
+
+def main():
+    if os.geteuid():
+        sys.exit("run this as root: su -c lumen-leaktest, or: lumen leaktest")
+    start = mode_file()
+    layout()
+    account()
+
+    print("\nLocked")
+    set_mode("locked")
+    direct("locked")
+    always()
+    check("names do not resolve", not resolves())
+
+    print("\nProtonVPN")
+    have_vpn = os.path.exists("/etc/lumen/vpn/wg.json")
+    if not have_vpn:
+        check("a ProtonVPN file is loaded", False, "run: lumen vpn import FILE")
+    elif set_mode("vpn"):
+        r, d = reached("tcp", "1.1.1.1", 443)
+        check("the internet is reachable through ProtonVPN", r, d)
+        check("names resolve", resolves())
+        blocked("other programs in the gate cannot use it", "tcp", "1.1.1.1", 443, gate)
+        always()
+        gate("ip", "link", "del", "wg0")
+        blocked("tunnel killed: TCP is blocked", "tcp", "1.1.1.1", 443)
+        blocked("tunnel killed: DNS is blocked", "udp", "9.9.9.9", 53)
+        check("tunnel killed: names do not resolve", not resolves())
+        set_mode("vpn")
+
+    print("\nSwitching to Tor, with a program trying to connect all the time")
+    with Prober() as p:
+        ok = set_mode("tor")
+        time.sleep(1)
+    if have_vpn:
+        check("the test program did connect before the switch", "vpn" in p.seen)
+    check("nothing got out directly during or after the switch", not [m for m in p.seen if m != "vpn"],
+          " ".join(p.seen[-5:]))
+
+    print("\nTor")
+    if ok:
+        a = tor_exit(9050)
+        check("traffic leaves through Tor", a.get("IsTor") is True, str(a))
+        check("a tool port works", tor_exit(9052).get("IsTor") is True)
+        check("names resolve through Tor", resolves())
+        direct("tor")
+        always()
+        sh("systemctl", "stop", "lumen-tor.service")
+        check("Tor stopped: nothing gets through", "error" in tor_exit(9050))
+        direct("tor stopped")
+        check("Tor stopped: names do not resolve", not resolves())
+
+    print()
+    set_mode(start if start in ("vpn", "tor") and not bad else "locked")
+    if bad:
+        print(f"\n{len(bad)} test(s) FAILED. The network is locked. Do not use this VM for a case.")
+        sys.exit(1)
+    print("\nAll tests passed inside the VM. Check the capture on the Mac as well.")
+
+
+main()

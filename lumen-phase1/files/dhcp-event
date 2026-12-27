@@ -1,0 +1,10 @@
+#!/bin/sh
+# Called by udhcpc inside the gate. Records the address; opens nothing.
+# shellcheck disable=SC2154  # variables come from udhcpc
+case "$1" in
+  deconfig) rm -f /run/lumen/wan; ip addr flush dev "$interface"; ip link set "$interface" up ;;
+  bound|renew)
+    ip addr replace "$ip/${mask:-24}" dev "$interface"
+    printf 'ip=%s\nrouter=%s\n' "$ip" "${router%% *}" > /run/lumen/wan.new
+    mv /run/lumen/wan.new /run/lumen/wan ;;
+esac

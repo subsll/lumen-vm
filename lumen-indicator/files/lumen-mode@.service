@@ -1,0 +1,9 @@
+[Unit]
+Description=Lumen: switch the network to %i
+Requires=lumen-gate.service
+After=lumen-gate.service lumen-dhcp.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lumen-gate mode %i
+TimeoutStartSec=300

@@ -1,0 +1,7 @@
+{
+  "uuid": "lumen-status@lumen",
+  "name": "Lumen network status",
+  "description": "Shows whether the VM is on ProtonVPN, on Tor, or locked.",
+  "shell-version": ["48"],
+  "version": 1
+}

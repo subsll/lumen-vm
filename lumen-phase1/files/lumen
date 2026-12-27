@@ -1,0 +1,26 @@
+#!/bin/sh
+# lumen: the investigator's command. Root work happens in lumen-gate.
+G=/usr/local/sbin/lumen-gate
+usage() {
+  cat <<'U'
+lumen status              show the current mode
+lumen mode tor            switch to Tor (investigation work)
+lumen mode vpn            switch to ProtonVPN (setup and updates)
+lumen lock                cut the network
+lumen vpn import FILE     load a ProtonVPN WireGuard file
+lumen tools               choose and start an OSINT tool from a menu
+lumen leaktest            run the leak tests in every mode
+U
+  exit "${1:-2}"
+}
+case "$*" in
+  status)     exec sudo -n "$G" status ;;
+  lock)       exec sudo -n "$G" lock ;;
+  "mode tor"|"mode vpn") exec sudo "$G" mode "$2" ;;
+  leaktest)   exec sudo /usr/local/sbin/lumen-leaktest ;;
+  "vpn import "*) [ $# -eq 3 ] || usage; [ -r "$3" ] || { echo "lumen: cannot read $3" >&2; exit 1; }
+              exec sudo "$G" vpn-import < "$3" ;;
+  tools)      exec /usr/local/bin/lumen-tools ;;
+  help|-h|--help) usage 0 ;;
+  *) usage ;;
+esac

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Writes the real network state to /run/lumen/indicator for the top-bar icon.
+# /run/lumen/mode alone is not enough: it still says "vpn" after the tunnel drops.
+# Line format: STATE UPTIME. The uptime lets the icon notice if this script stops
+# (the wall clock can't be used, because lumen resets it on every mode change).
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+out=/run/lumen/indicator
+trap 'rm -f "$out"; exit 0' TERM INT
+active() { [ "$(systemctl show -p ActiveState --value "$1")" = activating ]; }
+while :; do
+  s=$(timeout 10 /usr/local/sbin/lumen-gate status 2>/dev/null)
+  case $s in
+    "mode: vpn"*"tunnel: up"*) state=vpn ;;
+    "mode: vpn"*)              state=vpn-down ;;
+    "mode: tor"*"tunnel: up"*) state=tor ;;
+    "mode: tor"*)              state=tor-down ;;
+    "mode: locked"*)           state=locked ;;
+    *)                         state=unknown ;;
+  esac
+  if [ $state = locked ]; then
+    if active lumen-mode@tor.service; then state=to-tor
+    elif active lumen-mode@vpn.service || active lumen-default.service; then state=to-vpn
+    fi
+  fi
+  read -r up _ < /proc/uptime
+  [ -d /run/lumen ] && echo "$state ${up%.*}" > "$out.new" && mv "$out.new" "$out"
+  sleep 3
+done

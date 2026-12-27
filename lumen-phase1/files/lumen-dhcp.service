@@ -1,0 +1,13 @@
+[Unit]
+Description=Lumen: get a local address from UTM inside the gate
+Requires=lumen-gate.service
+After=lumen-gate.service
+
+[Service]
+NetworkNamespacePath=/run/netns/gate
+ExecStart=/usr/bin/busybox udhcpc -f -i wan0 -V "" -t 5 -T 2 -A 5 -s /usr/local/lib/lumen/dhcp-event
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

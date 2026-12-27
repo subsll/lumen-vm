@@ -1,0 +1,42 @@
+#!/bin/bash
+# Opens LibreWolf with a separate profile per network mode, so cookies and
+# logins from ProtonVPN mode never reach Tor mode or the other way round.
+set -u
+real=/usr/share/librewolf/librewolf
+mode=$(cat /run/lumen/mode 2>/dev/null || echo locked)
+say() {
+  echo "librewolf: $1" >&2
+  if [ -n "${DISPLAY:-}" ] && command -v zenity >/dev/null; then zenity --warning --text="$1" 2>/dev/null; fi
+}
+case $mode in
+  vpn|tor) ;;
+  *) say "The network is locked. Run: lumen mode tor"; exit 1 ;;
+esac
+profile=$HOME/.librewolf-lumen/$mode
+umask 077
+mkdir -p "$profile"
+{
+  echo '// Written by the lumen launcher at every start; changes here are lost.'
+  echo 'user_pref("browser.shell.checkDefaultBrowser", false);'
+  echo 'user_pref("media.peerconnection.enabled", false);'
+  if [ "$mode" = tor ]; then
+    gate=$(cat /run/lumen/socks 2>/dev/null) || { say "No Tor address found."; exit 1; }
+    cat <<P
+user_pref("network.proxy.type", 1);
+user_pref("network.proxy.socks", "${gate%:*}");
+user_pref("network.proxy.socks_port", 9052);
+user_pref("network.proxy.socks_version", 5);
+user_pref("network.proxy.socks_remote_dns", true);
+user_pref("network.proxy.failover_direct", false);
+user_pref("network.proxy.allow_bypass", false);
+user_pref("network.proxy.no_proxies_on", "");
+user_pref("network.trr.mode", 5);
+user_pref("extensions.activeThemeID", "firefox-compact-dark@mozilla.org");
+P
+  else
+    echo 'user_pref("network.proxy.type", 0);'
+    echo 'user_pref("extensions.activeThemeID", "firefox-compact-light@mozilla.org");'
+  fi
+} > "$profile/user.js"
+[ "$mode" != tor ] || echo "librewolf: Tor hides your address, but add-ons make this browser stand out. Use Tor Browser when blending in matters." >&2
+exec "$real" --no-remote --profile "$profile" "$@"

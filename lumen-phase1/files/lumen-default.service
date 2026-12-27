@@ -1,0 +1,13 @@
+[Unit]
+Description=Lumen: connect to ProtonVPN, or stay locked
+Requires=lumen-gate.service
+After=lumen-gate.service lumen-dhcp.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lumen-gate default
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

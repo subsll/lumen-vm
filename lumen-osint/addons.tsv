@@ -1,0 +1,6 @@
+# label	add-on id	version	address on addons.mozilla.org	sha256
+uBlock Origin	uBlock0@raymondhill.net	1.78.2	https://addons.mozilla.org/firefox/downloads/file/5456990/ublock_origin-1.78.2.xpi	8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe
+Multi-Account Containers	@testpilot-containers	8.4.1	https://addons.mozilla.org/firefox/downloads/file/5272233/multi_account_containers-8.4.1.xpi	095d9d470158c2c09638b460dee0fca4489b9e47f512ea168d9498f964c79b64
+SingleFile	{531906d3-e22f-4a6c-a102-8057b88a1a63}	1.50.0	https://addons.mozilla.org/firefox/downloads/file/5479077/single_file-1.50.0.xpi	2a1daa86218d10f93ef8d248063d6d443b00efd9fcf18a5f6edabe9d271881cb
+Search by Image	{2e5ff8c8-32fe-46d0-9fc8-6b8986621f3c}	8.5.3	https://addons.mozilla.org/firefox/downloads/file/4840197/search_by_image-8.5.3.xpi	ba604478b50f5c46e13011ea7e3e2906abc7b1b72cb7e87b02c4fbdefa64ae37
+FoxyRecon	{b9aafb59-62cc-4c97-a9b1-260d51e70730}	0.26.0	https://addons.mozilla.org/firefox/downloads/file/5445450/foxyrecon-0.26.0.xpi	d0194ca2a8cf9c4b1fc3d190c00887c840a745155275eaf40540ee8aa7230776

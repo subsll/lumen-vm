@@ -1,0 +1,73 @@
+#!/bin/bash
+# Starts an OSINT tool the right way for the current lumen network mode.
+# Every tool in /usr/local/bin is a link to this script; settings are in wrap.tsv.
+set -u
+base=/opt/lumen-osint
+run=/run/lumen
+name=$(basename "$0")
+
+line=$(awk -F'\t' -v n="$name" '$1==n' "$base/wrap.tsv")
+[ -n "$line" ] || { echo "osint-run: unknown tool $name" >&2; exit 2; }
+IFS=$'\t' read -r _ prog tor port args extra <<<"$line"
+case $prog in /*) ;; *) prog=$base/$prog ;; esac
+[ "$args" = - ] && args=
+[ "$extra" = - ] && extra=
+
+# Usage reporting off, for every tool that honours one of these.
+export DO_NOT_TRACK=1 TWS_TELEMETRY=0
+[ -z "$extra" ] || export "${extra?}"
+# A leftover proxy setting would override the lumen mode.
+unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+# Files the tools create are for the investigator only.
+umask 077
+
+has() { local want=$1 a; shift; for a in "$@"; do [ "$a" != "$want" ] || return 0; done; return 1; }
+# Work on local files needs no network, so it is allowed in every mode.
+offline=0
+case "$name ${1:-help}" in
+  "subsoil verify"|"subsoil compare"|"subsoil help"|"subsoil version") offline=1 ;;
+  subsoil\ *)  if has -h "$@" || has --help "$@"; then offline=1; fi ;;
+  "envelode help") offline=1 ;;
+  envelode\ *) if has --no-dns "$@" || has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
+  *) [ "$tor" != offline ] || offline=1 ;;
+esac
+# shellcheck disable=SC2086
+[ "$offline" = 0 ] || exec "$prog" $args "$@"
+
+mode=$(cat "$run/mode" 2>/dev/null || echo locked)
+case $mode in
+  vpn)
+    # shellcheck disable=SC2086
+    exec "$prog" $args "$@" ;;
+  tor)
+    gate=$(cat "$run/socks" 2>/dev/null) || { echo "$name: no Tor address in $run/socks" >&2; exit 1; }
+    host=${gate%:*}
+    case $tor in
+      torsocks)
+        export TORSOCKS_LOG_LEVEL=${TORSOCKS_LOG_LEVEL:-1}
+        # shellcheck disable=SC2086
+        exec torsocks -a "$host" -P "$port" "$prog" $args "$@" ;;
+      proxy=*)
+        # shellcheck disable=SC2086
+        exec "$prog" $args "${tor#proxy=}" "socks5://$host:$port" "$@" ;;
+      env=*)
+        export "${tor#env=}=socks5://$host:$port"
+        # shellcheck disable=SC2086
+        exec "$prog" $args "$@" ;;
+      partial=*)
+        if ! has "${tor#partial=}" "$@"; then
+          echo "$name: in Tor mode, add ${tor#partial=}. Without it, $name needs direct DNS and would wrongly report missing records." >&2
+          exit 1
+        fi
+        export HTTP_PROXY="socks5://$host:$port" HTTPS_PROXY="socks5://$host:$port"
+        # shellcheck disable=SC2086
+        exec "$prog" $args "$@" ;;
+      *)
+        echo "$name does not work through Tor: it needs direct DNS and would wrongly report no results." >&2
+        echo "Use it in ProtonVPN mode, and only if this case may be linked to your ProtonVPN account." >&2
+        exit 1 ;;
+    esac ;;
+  *)
+    echo "$name: the network is locked. Run: lumen mode tor" >&2
+    exit 1 ;;
+esac

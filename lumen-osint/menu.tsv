@@ -1,0 +1,98 @@
+# category	command	description	network	action	command line
+# network: both | vpn (refuses Tor) | offline. {field} is asked for; _ in it is shown as a space.
+# {file...}, {folder...} and {file_or_folder...} must exist, {secret_...} is not shown while typing.
+People and usernames	sherlock	Finds a username on hundreds of sites	both	Search a username	sherlock --print-found {username}
+People and usernames	sherlock	Finds a username on hundreds of sites	both	Search a username and save as CSV	sherlock --print-found --csv {username}
+People and usernames	sherlock	Finds a username on hundreds of sites	both	Search, adult sites included	sherlock --print-found --nsfw {username}
+People and usernames	sherlock	Finds a username on hundreds of sites	both	Show all options	sherlock --help
+People and usernames	maigret	Finds a username and collects profile details	both	Search a username (500 largest sites)	maigret {username}
+People and usernames	maigret	Finds a username and collects profile details	both	Search all sites (slow)	maigret -a {username}
+People and usernames	maigret	Finds a username and collects profile details	both	Search and save an HTML report	maigret -H {username}
+People and usernames	maigret	Finds a username and collects profile details	both	Search and save a PDF report	maigret -P {username}
+People and usernames	maigret	Finds a username and collects profile details	both	Show all options	maigret --help
+People and usernames	user-scanner	Checks where a username or email is registered	both	Check a username	user-scanner -v -u {username}
+People and usernames	user-scanner	Checks where a username or email is registered	both	Show all options	user-scanner --help
+Email and Google accounts	user-scanner	Checks where a username or email is registered	both	Check an email address	user-scanner -v -e {email_address}
+Email and Google accounts	user-scanner	Checks where a username or email is registered	both	Show all options	user-scanner --help
+Email and Google accounts	ghunt	Looks up Google accounts (needs a Google login)	both	Look up an email address	ghunt email {email_address}
+Email and Google accounts	ghunt	Looks up Google accounts (needs a Google login)	both	Look up a Google (Gaia) ID	ghunt gaia {Gaia_ID}
+Email and Google accounts	ghunt	Looks up Google accounts (needs a Google login)	both	Look up a Drive file or folder	ghunt drive {Drive_file_ID}
+Email and Google accounts	ghunt	Looks up Google accounts (needs a Google login)	both	Locate a Wi-Fi access point	ghunt geolocate -b {BSSID,_like_30:86:2d:c4:29:d0}
+Email and Google accounts	ghunt	Looks up Google accounts (needs a Google login)	both	Log in to Google (once per case)	ghunt login
+Email and Google accounts	ghunt	Looks up Google accounts (needs a Google login)	both	Show all options	ghunt --help
+Email and Google accounts	envelode	Judges a sender or a saved email	vpn	Check a sender or domain	envelode check {email_address_or_domain}
+Email and Google accounts	envelode	Judges a sender or a saved email	vpn	Check a saved email (.eml)	envelode check {file_with_the_email}
+Email and Google accounts	envelode	Judges a sender or a saved email	offline	Check a saved email without the network	envelode check --no-dns {file_with_the_email}
+Email and Google accounts	envelode	Judges a sender or a saved email	offline	Show the headers and attachments as JSON	envelode --no-dns {file_with_the_email}
+Email and Google accounts	envelode	Judges a sender or a saved email	offline	Show all options	envelode check -h
+Social media	instaloader	Downloads Instagram profiles and posts	both	Download a public profile	instaloader {profile_name}
+Social media	instaloader	Downloads Instagram profiles and posts	both	Download only the profile details	instaloader --no-posts {profile_name}
+Social media	instaloader	Downloads Instagram profiles and posts	both	Download a profile with your login	instaloader --login {your_Instagram_username} {profile_name}
+Social media	instaloader	Downloads Instagram profiles and posts	both	Show all options	instaloader --help
+Social media	twscrape	Searches X/Twitter (needs an X account)	both	Search posts (first 100)	twscrape search --limit 100 {search_words}
+Social media	twscrape	Searches X/Twitter (needs an X account)	both	Look up a user	twscrape user_by_login {username}
+Social media	twscrape	Searches X/Twitter (needs an X account)	both	Add your X account by cookie (kept in this folder)	twscrape add_cookie {account_name} {secret_cookies}
+Social media	twscrape	Searches X/Twitter (needs an X account)	both	List added accounts	twscrape accounts
+Social media	twscrape	Searches X/Twitter (needs an X account)	both	Show all options	twscrape
+Domains and websites	subsoil	First look at a domain, with a report and evidence log	both	Scan public sources only (quiet)	subsoil scan {domain} --passive
+Domains and websites	subsoil	First look at a domain, with a report and evidence log	vpn	Standard scan (DNS and common subdomain names)	subsoil scan {domain}
+Domains and websites	subsoil	First look at a domain, with a report and evidence log	vpn	Scan without guessing subdomain names	subsoil scan {domain} --no-brute
+Domains and websites	subsoil	First look at a domain, with a report and evidence log	vpn	Scan and score the email security	subsoil scan {domain} --no-brute --email-analysis
+Domains and websites	subsoil	First look at a domain, with a report and evidence log	offline	Verify an evidence log	subsoil verify {file_evidence.jsonl}
+Domains and websites	subsoil	First look at a domain, with a report and evidence log	offline	Show all options	subsoil scan -h
+Domains and websites	whois	Shows who registered a domain or IP address	both	Look up a domain or IP address	whois {domain_or_IP_address}
+Domains and websites	subfinder	Finds subdomains from public sources	both	Find subdomains	subfinder -d {domain}
+Domains and websites	subfinder	Finds subdomains from public sources	both	Find subdomains, all sources (slow)	subfinder -all -d {domain}
+Domains and websites	subfinder	Finds subdomains from public sources	both	Show all options	subfinder -h
+Domains and websites	httpx	Checks which web addresses are live (visits the site)	both	Check one address	httpx -sc -title -server -td -u {domain_or_URL}
+Domains and websites	httpx	Checks which web addresses are live (visits the site)	both	Check a list of addresses	httpx -sc -title -server -td -l {file_with_addresses}
+Domains and websites	httpx	Checks which web addresses are live (visits the site)	both	Show all options	httpx -h
+Domains and websites	dnstwist	Finds lookalike domains	both	Find registered lookalikes	dnstwist -r {domain}
+Domains and websites	dnstwist	Finds lookalike domains	both	Same, with registration dates	dnstwist -r -w {domain}
+Domains and websites	dnstwist	Finds lookalike domains	both	Show all options	dnstwist --help
+Domains and websites	shodan	Shows servers and open ports (needs an API key)	both	Look up an IP address	shodan host {IP_address}
+Domains and websites	shodan	Shows servers and open ports (needs an API key)	both	Look up a domain	shodan domain {domain}
+Domains and websites	shodan	Shows servers and open ports (needs an API key)	both	Search Shodan	shodan search {search_words}
+Domains and websites	shodan	Shows servers and open ports (needs an API key)	both	Save your API key (once per case)	shodan init {secret_API_key}
+Domains and websites	shodan	Shows servers and open ports (needs an API key)	both	Show all options	shodan --help
+Domains and websites	theHarvester	Collects emails and hosts for a domain	vpn	Search free sources	theHarvester -q -b crtsh,duckduckgo,hackertarget,otx,rapiddns,urlscan -d {domain}
+Domains and websites	theHarvester	Collects emails and hosts for a domain	vpn	Show all options	theHarvester --help
+Domains and websites	dnsx	Looks up all DNS records	vpn	Look up all records of a domain	dnsx -recon -resp -l {domain}
+Domains and websites	dnsx	Looks up all DNS records	vpn	Show all options	dnsx -h
+Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Map a domain (slow)	amass enum -d {domain}
+Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Show the names found earlier	amass subs -names -d {domain}
+Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Show all options	amass -h
+Web archives	waymore	Collects old links from web archives	both	Collect links for a domain	waymore -mode U -oU waymore-links.txt -i {domain}
+Web archives	waymore	Collects old links from web archives	both	Show all options	waymore --help
+Web archives	gau	Lists known URLs of a domain	both	List known URLs	gau {domain}
+Web archives	gau	Lists known URLs of a domain	both	List known URLs, subdomains included	gau --subs {domain}
+Web archives	gau	Lists known URLs of a domain	both	Show all options	gau --help
+Video and image downloads	yt-dlp	Downloads video from most sites	both	Download a video with its details	yt-dlp --no-playlist --write-info-json {URL}
+Video and image downloads	yt-dlp	Downloads video from most sites	both	Download only the details	yt-dlp --no-playlist --skip-download --write-info-json {URL}
+Video and image downloads	yt-dlp	Downloads video from most sites	both	Download the details and comments	yt-dlp --no-playlist --skip-download --write-info-json --write-comments {URL}
+Video and image downloads	yt-dlp	Downloads video from most sites	both	Show all options	yt-dlp --help
+Video and image downloads	gallery-dl	Downloads image galleries and albums	both	Download a gallery	gallery-dl {URL}
+Video and image downloads	gallery-dl	Downloads image galleries and albums	both	Only list the image addresses	gallery-dl -g {URL}
+Video and image downloads	gallery-dl	Downloads image galleries and albums	both	Show all options	gallery-dl --help
+Files and metadata	exiftool	Shows hidden details in photos and documents	offline	Show all metadata of a file	exiftool -a -G1 -s {file}
+Files and metadata	exiftool	Shows hidden details in photos and documents	offline	Show only the location (empty if there is none)	exiftool -gps:all -n {file}
+Files and metadata	mediainfo	Shows technical details of video and audio	offline	Show the details of a file	mediainfo {file}
+Files and metadata	mat2	Removes metadata from a file	offline	Make a cleaned copy	mat2 {file}
+Files and metadata	mat2	Removes metadata from a file	offline	Show what would be removed	mat2 -s {file}
+Files and metadata	mat2	Removes metadata from a file	offline	Show all options	mat2 --help
+Files and metadata	metacairn	Writes metadata into images, PDFs and Office files	offline	Show the metadata of a file	metacairn get {file}
+Files and metadata	metacairn	Writes metadata into images, PDFs and Office files	offline	Save a copy with a title and author	metacairn set {file} --output {new_file_name} --title {title} --author {author}
+Files and metadata	metacairn	Writes metadata into images, PDFs and Office files	offline	Show all options	metacairn set -h
+Files and metadata	tesseract	Reads the text in an image	offline	Show the text in an image (English)	tesseract {file} stdout
+Files and metadata	pdfinfo	Shows the details of a PDF	offline	Show the details of a PDF	pdfinfo {file}
+Files and metadata	pdftotext	Takes the text out of a PDF	offline	Show the text of a PDF	pdftotext -layout {file} -
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Start a new case	stratum init {case_name} --examiner {your_name_for_the_custody_log}
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	List your cases	stratum workspaces
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Add a file or folder as evidence	stratum add -w {folder_of_the_case} {file_or_folder_to_add}
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	List the evidence in a case	stratum list --hash -w {folder_of_the_case}
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Check that nothing was changed	stratum verify -w {folder_of_the_case}
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Check if a file is already in a case	stratum compare -w {folder_of_the_case} {file}
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Write the case report	stratum report -w {folder_of_the_case}
+Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Show all options	stratum help
+Browser	librewolf	Private browser with the OSINT add-ons	both	Open LibreWolf	librewolf
+Browser	librewolf	Private browser with the OSINT add-ons	both	Open a web address	librewolf {URL}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Lumen: drop all traffic before any network starts
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target sysinit.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lumen-gate firewall
+
+[Install]
+WantedBy=sysinit.target

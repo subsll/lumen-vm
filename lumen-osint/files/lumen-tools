@@ -1,0 +1,338 @@
+#!/usr/bin/python3 -I
+"""lumen tools: a terminal menu of the installed OSINT tools.
+
+Categories, tools and actions come from menu.tsv. Every tool is started through
+its normal command, so osint-run still decides how it reaches the network.
+"""
+import curses
+import getpass
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+
+BASE = "/opt/lumen-osint"
+MODE_FILE = "/run/lumen/mode"
+OTHER = "Other tools"
+HELP = "Show all options"
+FIELD = re.compile(r"\{([^}]+)\}")
+WIDTH = ["offline", "both", "vpn"]   # from "always works" to "ProtonVPN only"
+NETWORK = {"vpn": "ProtonVPN", "tor": "Tor"}
+
+
+def rows(name):
+    try:
+        with open(os.path.join(BASE, name), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return []
+    return [l.split("\t") for l in lines if l.strip() and not l.startswith("#")]
+
+
+def load():
+    """Return {category: {tool: entry}}, holding only what is installed."""
+    menu, seen = {}, set()
+    for category, tool, about, modes, action, command in rows("menu.tsv"):
+        seen.add(tool)
+        if not shutil.which(tool):
+            continue
+        entry = menu.setdefault(category, {}).setdefault(
+            tool, {"about": about, "actions": []})
+        entry["actions"].append((action, command, modes))
+    # A tool that was installed later still shows up, without ready-made actions.
+    for row in rows("wrap.tsv"):
+        if row[0] not in seen and shutil.which(row[0]):
+            modes = {"no": "vpn", "offline": "offline"}.get(row[2], "both")
+            menu.setdefault(OTHER, {})[row[0]] = {"about": "", "actions": [(HELP, row[0] + " --help", modes)]}
+    for tools in menu.values():
+        for tool, entry in tools.items():
+            if tool != "librewolf":
+                # osint-run checks what was typed, so allow whatever the tool can do at most.
+                widest = min((a[2] for a in entry["actions"]), key=WIDTH.index)
+                entry["actions"].append(("Type your own options", None, widest))
+    return menu
+
+
+def mode():
+    try:
+        with open(MODE_FILE) as f:
+            word = f.read().strip()
+    except OSError:
+        word = ""
+    return word if word in NETWORK else "locked"
+
+
+def blocked(modes):
+    """Why a tool cannot run now, or an empty string."""
+    now = mode()
+    if modes == "offline":
+        return ""
+    if now == "locked":
+        return "network is locked"
+    if modes == "vpn" and now == "tor":
+        return "ProtonVPN only"
+    return ""
+
+
+def tool_note(entry):
+    """Why none of a tool's actions can run now, or an empty string."""
+    notes = [blocked(modes) for _, _, modes in entry["actions"]]
+    return notes[0] if all(notes) else ""
+
+
+def header():
+    now = mode()
+    if now == "locked":
+        return "Network: LOCKED   (lumen mode vpn / lumen mode tor)"
+    return f"Network: {NETWORK[now]}"
+
+
+def choose(screen, title, items, start=0):
+    """Show items as (name, text, note). Return an index, or None to go back."""
+    pos = min(start, len(items) - 1)
+    top = 0
+    typed = ""
+    width = max(len(i[0]) for i in items) + 2
+    while True:
+        screen.erase()
+        height, cols = screen.getmaxyx()
+
+        def put(y, text, attr=0):
+            if 0 <= y < height:
+                screen.addnstr(y, 0, text, cols - 1, attr)
+
+        put(0, f" LUMEN TOOLS   {header()}", curses.A_BOLD)
+        put(1, f" Folder for downloads and reports: {os.getcwd()}")
+        put(3, f" {title}", curses.A_BOLD)
+        room = max(1, height - 7)
+        top = max(min(top, pos), pos - room + 1)
+        for line, i in enumerate(range(top, min(len(items), top + room))):
+            name, text, note = items[i]
+            note = f"  [{note}]" if note else ""
+            attr = curses.A_REVERSE if i == pos else curses.A_DIM if note else 0
+            put(5 + line, f" {i + 1:>2}  {name:<{width}}{text}{note} ", attr)
+        put(height - 1, " Up/Down or number: move   Enter: open   Left or Esc: back   q: quit")
+        screen.refresh()
+
+        key = screen.getch()
+        if key == -1:       # nothing pressed: redraw, so the network line stays right
+            typed = ""
+            continue
+        if ord("0") <= key <= ord("9"):
+            for attempt in (typed + chr(key), chr(key)):
+                if 1 <= int(attempt) <= len(items):
+                    typed, pos = attempt, int(attempt) - 1
+                    break
+            continue
+        typed = ""
+        if key in (curses.KEY_UP, ord("k")):
+            pos = (pos - 1) % len(items)
+        elif key in (curses.KEY_DOWN, ord("j")):
+            pos = (pos + 1) % len(items)
+        elif key == curses.KEY_HOME:
+            pos = 0
+        elif key == curses.KEY_END:
+            pos = len(items) - 1
+        elif key in (10, 13, curses.KEY_ENTER, curses.KEY_RIGHT):
+            return pos
+        elif key in (27, curses.KEY_LEFT, curses.KEY_BACKSPACE, 127, 8):
+            return None
+        elif key == ord("q"):
+            raise SystemExit(0)
+
+
+def ask(field):
+    """Ask for one value. Empty means cancel."""
+    while True:
+        if field.startswith("secret "):
+            value = getpass.getpass(f"{field[7:]} (not shown): ").strip()
+        else:
+            value = input(f"{field}: ").strip()
+        if value.startswith("-"):
+            print("That starts with a dash, so the tool would read it as an option. Try again.")
+            continue
+        if field.startswith(("file", "folder")):
+            # Terminals quote a file that is dragged in.
+            if len(value) > 1 and value[0] == value[-1] and value[0] in "'\"":
+                value = value[1:-1]
+            value = os.path.expanduser(value)
+            found = (os.path.exists if field.startswith("file or folder")
+                     else os.path.isdir if field.startswith("folder") else os.path.isfile)
+            if value and not found(value):
+                print(f"Cannot find {value}. Try again.")
+                continue
+        return value
+
+
+def build(command):
+    """Fill in a command from menu.tsv. Return (arguments, text to show) or None."""
+    words, shown = [], []
+    for word in command.split():
+        # A field may hold a space, which split() just broke up: "_" stands for it.
+        field = FIELD.search(word)
+        if not field:
+            words.append(word)
+            shown.append(word)
+            continue
+        name = field[1].replace("_", " ")
+        value = ask(name)
+        if not value:
+            return None
+        words.append(FIELD.sub(lambda _: value, word))
+        shown.append("***" if name.startswith("secret ") else shlex.quote(words[-1]))
+    return words, " ".join(shown)
+
+
+def own_options(tool):
+    while True:
+        text = input(f"{tool} ").strip()
+        try:
+            words = [tool] + [os.path.expanduser(w) for w in shlex.split(text)]
+        except ValueError as e:
+            print(f"Cannot read that: {e}. Try again.")
+            continue
+        return (words, shlex.join(words)) if text else None
+
+
+def page(words):
+    """Show long help text one screen at a time."""
+    text = subprocess.run(words, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT)
+    subprocess.run(["less", "-R", "-F", "-X"], input=text.stdout)
+    return text.returncode
+
+
+def pause(message=""):
+    if message:
+        print(message)
+    try:
+        input("Press Enter to go back to the menu. ")
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+
+def launch(tool, entry, action, command, modes):
+    """Run one action on the normal screen, then wait for Enter."""
+    print("\033[H\033[2J", end="")
+    print(f"{tool}: {entry['about']}\n" if entry["about"] else f"{tool}\n")
+    why = blocked(modes)
+    if why:
+        pause(f"{tool} cannot run now: {why}.")
+        return
+    try:
+        if command is None:
+            print("Type the options as you would on the command line. Leave empty to go back.")
+            job = own_options(tool)
+        else:
+            if FIELD.search(command):
+                print("Leave empty to go back.")
+            job = build(command)
+    except (EOFError, KeyboardInterrupt):
+        return
+    if job is None:
+        return
+    words, shown = job
+    why = blocked(modes)   # the mode may have changed since the menu was drawn
+    if why:
+        print(f"\n{tool} cannot run now: {why}.")
+    elif tool == "librewolf":
+        if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            print("LibreWolf needs the desktop. Open a terminal there and try again.")
+        else:
+            subprocess.Popen(words, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            print("LibreWolf is starting. It stays open when you leave this menu.")
+    else:
+        print(f"\n$ {shown}\n", flush=True)
+        # Ctrl-C stops the tool, not the menu.
+        old = signal.signal(signal.SIGINT, lambda *_: None)
+        try:
+            if command and action == HELP and shutil.which("less"):
+                code = page(words)
+            else:
+                code = subprocess.run(words).returncode
+        except OSError as e:
+            code = e
+        finally:
+            signal.signal(signal.SIGINT, old)
+        print(f"\n{tool} finished." if code == 0 else f"\n{tool} stopped (code {code}).")
+    pause()
+
+
+def outside(screen, *job):
+    """Leave the menu screen while a tool runs."""
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        launch(*job)
+    finally:
+        curses.reset_prog_mode()
+        curses.flushinp()
+        screen.clear()
+
+
+def browse(screen, menu):
+    try:
+        curses.curs_set(0)
+        curses.use_default_colors()
+    except curses.error:
+        pass
+    screen.timeout(2000)
+    categories = list(menu)
+    c = 0
+    while True:
+        c = choose(screen, "Choose a category",
+                   [(name, ", ".join(menu[name]), "") for name in categories], c)
+        if c is None:
+            return
+        tools, t = menu[categories[c]], 0
+        names = list(tools)
+        while True:
+            t = choose(screen, categories[c],
+                       [(n, tools[n]["about"], tool_note(tools[n])) for n in names], t)
+            if t is None:
+                break
+            tool, a = names[t], 0
+            entry = tools[tool]
+            actions = entry["actions"]
+            while True:
+                a = choose(screen, f"{categories[c]} > {tool}",
+                           [(name, "", blocked(modes)) for name, _, modes in actions], a)
+                if a is None:
+                    break
+                outside(screen, tool, entry, *actions[a])
+
+
+def main():
+    if len(sys.argv) > 1:
+        print("usage: lumen tools", file=sys.stderr)
+        return 2
+    menu = load()
+    if not menu:
+        print("lumen tools: no tools are installed yet. Run the lumen-osint installer first.", file=sys.stderr)
+        return 1
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        for category, tools in menu.items():
+            print(category)
+            for tool, entry in tools.items():
+                print(f"  {tool:<14} {entry['about']}")
+        return 0
+    if os.getuid() == 0:
+        print("lumen tools: run this as your normal user, not as root.", file=sys.stderr)
+        return 1
+    os.environ.setdefault("ESCDELAY", "50")
+    try:
+        curses.wrapper(browse, menu)
+    except KeyboardInterrupt:
+        pass
+    except curses.error as e:
+        print(f"lumen tools: this terminal cannot show the menu ({e}).", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

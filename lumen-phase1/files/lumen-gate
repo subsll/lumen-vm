@@ -1,0 +1,506 @@
+#!/usr/bin/python3 -I
+"""lumen-gate: root helper that owns the VM's only way out.
+
+The network card lives in a separate network namespace ("gate"). The desktop
+reaches it over a veth pair. Everything is dropped unless a mode opens it.
+Run through `lumen` (investigator) or directly as root.
+"""
+import fcntl, ipaddress, json, os, pwd, re, signal, socket, subprocess, sys, time
+
+NS = "gate"
+WAN, WG = "wan0", "wg0"
+DESK, GATE = "desk0", "gate0"
+DESK_IP, GATE_IP = "10.200.200.2", "10.200.200.1"
+SOCKS = "9050-9059"
+RUN = "/run/lumen"
+ETC = "/etc/lumen"
+VPN_FILE = ETC + "/vpn/wg.json"
+WAN_FILE = RUN + "/wan"
+TOR_CONTROL = "/run/lumen-tor/control"
+TOR_COOKIE = "/run/lumen-tor/cookie"
+CHECK_URL = "https://check.torproject.org/api/ip"
+PRIVATE = ("0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, "
+           "172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3")
+os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+class Fail(Exception):
+    pass
+
+
+def run(*cmd, inp=None, check=True):
+    r = subprocess.run(cmd, input=inp, text=True, capture_output=True)
+    if check and r.returncode:
+        raise Fail(f"{' '.join(cmd)}: {(r.stderr or r.stdout).strip()}")
+    return r
+
+
+def gate(*cmd, **kw):
+    return run("ip", "netns", "exec", NS, *cmd, **kw)
+
+
+def say(msg):
+    print(msg, flush=True)
+
+
+def write(path, text, mode=0o644):
+    tmp = path + ".new"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+# ---------------------------------------------------------------- firewalls
+
+def desktop_rules(mode="locked", root_only=False):
+    who = "meta skuid 0 " if root_only else ""
+    if mode == "vpn":
+        allow = f'oifname "{DESK}" meta nfproto ipv4 {who}accept'
+    elif mode == "tor":
+        allow = (f'oifname "{DESK}" ip daddr {GATE_IP} tcp dport {SOCKS} {who}accept\n'
+                 f'    oifname "{DESK}" ip daddr {GATE_IP} udp dport 53 {who}accept')
+    else:
+        allow = ""
+    return f"""flush ruleset
+table inet lumen_desktop {{
+  chain input {{
+    type filter hook input priority filter; policy drop;
+    iifname "lo" accept
+    iifname "{DESK}" ct state established,related accept
+  }}
+  chain forward {{ type filter hook forward priority filter; policy drop; }}
+  chain output {{
+    type filter hook output priority filter; policy drop;
+    oifname "lo" accept
+    {allow}
+    reject with icmpx admin-prohibited
+  }}
+}}
+"""
+
+
+def gate_rules(mode="locked", vpn=None):
+    inp = out = fwd = nat = ""
+    if mode == "tor":
+        inp = f"""iifname "{WAN}" ct state established,related accept
+    iifname "{GATE}" tcp dport {SOCKS} accept
+    iifname "{GATE}" udp dport 5353 accept"""
+        # Only the Tor process, only TCP, never the Mac or the local network.
+        out = f"""oifname "{GATE}" ct state established,related accept
+    oifname "{WAN}" meta skuid "debian-tor" meta l4proto tcp ip daddr != @private accept"""
+        nat = f"""chain prerouting {{
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname "{GATE}" udp dport 53 redirect to :5353
+  }}"""
+    elif mode == "vpn":
+        ep, port, dns = vpn["ip"], vpn["port"], vpn["dns"]
+        inp = f'iifname "{WAN}" ip saddr {ep} udp sport {port} accept'
+        out = f'oifname "{WAN}" ip daddr {ep} udp dport {port} accept'
+        fwd = f"""oifname "{WG}" tcp flags syn tcp option maxseg size set rt mtu
+    iifname "{GATE}" oifname "{WG}" ip daddr {dns} meta l4proto {{ tcp, udp }} th dport 53 accept
+    iifname "{GATE}" oifname "{WG}" ip daddr != @private accept
+    iifname "{WG}" oifname "{GATE}" ct state established,related accept"""
+        nat = f"""chain postrouting {{
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "{WG}" masquerade
+  }}"""
+    return f"""flush ruleset
+table inet lumen_gate {{
+  set private {{ type ipv4_addr; flags interval; elements = {{ {PRIVATE} }} }}
+  chain input {{
+    type filter hook input priority filter; policy drop;
+    iifname "lo" accept
+    iifname "{WAN}" udp sport 67 udp dport 68 accept
+    {inp}
+  }}
+  chain output {{
+    type filter hook output priority filter; policy drop;
+    oifname "lo" accept
+    oifname "{WAN}" udp sport 68 udp dport 67 accept
+    {out}
+  }}
+  chain forward {{
+    type filter hook forward priority filter; policy drop;
+    {fwd}
+  }}
+  {nat}
+}}
+"""
+
+
+def load_desktop(*a, **k):
+    run("nft", "-f", "-", inp=desktop_rules(*a, **k))
+
+
+def load_gate(*a, **k):
+    gate("nft", "-f", "-", inp=gate_rules(*a, **k))
+
+
+# ---------------------------------------------------------------- boot
+
+def physical_nics():
+    return [n for n in sorted(os.listdir("/sys/class/net"))
+            if os.path.exists(f"/sys/class/net/{n}/device")]
+
+
+def cmd_boot():
+    """Create the gate and move the network card into it. Leaves it locked."""
+    load_desktop()
+    os.makedirs(RUN, mode=0o755, exist_ok=True)
+    set_state("locked")
+    if NS not in run("ip", "netns", "list").stdout.split():
+        run("ip", "netns", "add", NS)
+    load_gate()
+    for key in ("net.ipv6.conf.all.disable_ipv6", "net.ipv6.conf.default.disable_ipv6"):
+        gate("sysctl", "-qw", key + "=1", check=False)
+    gate("sysctl", "-qw", "net.ipv4.ip_forward=1")
+    gate("ip", "link", "set", "lo", "up")
+
+    for _ in range(50):
+        if physical_nics() or gate("ip", "link", "show", WAN, check=False).returncode == 0:
+            break
+        time.sleep(0.2)
+    nics = physical_nics()
+    for nic in nics:                       # never leave a card on the desktop side
+        run("ip", "link", "set", nic, "down")
+        run("ip", "link", "set", nic, "netns", NS)
+    if len(nics) > 1:
+        raise Fail(f"expected one network card, found {', '.join(nics)}; staying locked")
+    if nics and nics[0] != WAN:
+        gate("ip", "link", "set", nics[0], "name", WAN)
+    gate("ip", "link", "set", WAN, "up")
+
+    if not os.path.exists(f"/sys/class/net/{DESK}"):
+        run("ip", "link", "add", DESK, "type", "veth", "peer", "name", GATE, "netns", NS)
+    run("ip", "addr", "replace", f"{DESK_IP}/30", "dev", DESK)
+    gate("ip", "addr", "replace", f"{GATE_IP}/30", "dev", GATE)
+    gate("ip", "link", "set", GATE, "up")
+    run("ip", "link", "set", DESK, "up")
+
+
+# ---------------------------------------------------------------- modes
+
+def set_state(mode):
+    if mode == "tor":
+        write(RUN + "/socks", f"{GATE_IP}:9050\n")
+    else:
+        try:
+            os.unlink(RUN + "/socks")
+        except FileNotFoundError:
+            pass
+    write(RUN + "/mode", mode + "\n")
+
+
+def set_dns(server):
+    write("/etc/resolv.conf", f"nameserver {server}\noptions timeout:10\n" if server
+          else "# lumen: network is locked\n")
+
+
+def lock():
+    load_desktop()                         # desktop first, so nothing slips through
+    set_state("locked")
+    load_gate()
+    run("systemctl", "stop", "lumen-tor.service", check=False)
+    gate("ip", "link", "del", WG, check=False)
+    run("ip", "route", "del", "default", check=False)
+    run("conntrack", "-F", check=False)
+    gate("conntrack", "-F", check=False)
+    set_dns(None)
+
+
+def close_programs():
+    """Stop browsers and tools so no session carries over between modes."""
+    names = {l.strip() for l in read(ETC + "/close-on-switch").splitlines()
+             if l.strip() and not l.startswith("#")}
+    try:
+        uid = pwd.getpwnam(read(ETC + "/user")).pw_uid
+    except KeyError:
+        return
+
+    def find():
+        hits = []
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                if os.stat(f"/proc/{pid}").st_uid != uid:
+                    continue
+                exe = os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+                comm = read(f"/proc/{pid}/comm")
+            except OSError:
+                continue
+            if exe in names or comm in names or comm in {n[:15] for n in names}:
+                hits.append(int(pid))
+        return hits
+
+    for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 1)):
+        for pid in find():
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError:
+                pass
+        end = time.time() + wait
+        while find() and time.time() < end:
+            time.sleep(0.2)
+
+
+def wait_wan():
+    for _ in range(100):
+        wan = dict(l.split("=", 1) for l in read(WAN_FILE).splitlines() if "=" in l)
+        if wan.get("router"):
+            return str(ipaddress.IPv4Address(wan["router"]))
+        time.sleep(0.3)
+    raise Fail("no address from UTM; check that the VM has a Shared Network card")
+
+
+def load_vpn():
+    try:
+        with open(VPN_FILE) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        raise Fail("no ProtonVPN file yet; run: lumen vpn import <file.conf>")
+
+
+def start_vpn(router):
+    vpn = load_vpn()
+    load_gate("vpn", vpn)
+    gate("ip", "route", "replace", f"{vpn['ip']}/32", "via", router, "dev", WAN)
+    gate("ip", "link", "add", WG, "type", "wireguard")
+    conf = (f"[Interface]\nPrivateKey = {vpn['private']}\n[Peer]\nPublicKey = {vpn['public']}\n"
+            + (f"PresharedKey = {vpn['psk']}\n" if vpn.get("psk") else "")
+            + f"Endpoint = {vpn['ip']}:{vpn['port']}\nAllowedIPs = 0.0.0.0/0\n"
+              "PersistentKeepalive = 25\n")
+    gate("wg", "setconf", WG, "/dev/stdin", inp=conf)
+    gate("ip", "addr", "add", vpn["address"], "dev", WG)
+    gate("ip", "link", "set", WG, "mtu", "1420", "up")
+    gate("ip", "route", "replace", "default", "dev", WG)
+    run("ip", "route", "replace", "default", "via", GATE_IP, "dev", DESK, "mtu", "1420")
+    for _ in range(60):
+        if handshake_age() is not None:
+            break
+        time.sleep(0.5)
+    else:
+        raise Fail("ProtonVPN did not answer; the file may be expired or removed")
+    set_dns(vpn["dns"])
+
+
+def handshake_age():
+    out = gate("wg", "show", WG, "latest-handshakes", check=False).stdout.split()
+    return int(time.time()) - int(out[1]) if len(out) == 2 and out[1] != "0" else None
+
+
+def tor_progress():
+    try:
+        with open(TOR_COOKIE, "rb") as f:
+            cookie = f.read().hex()
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(TOR_CONTROL)
+            s.sendall(f"AUTHENTICATE {cookie}\r\nGETINFO status/bootstrap-phase\r\nQUIT\r\n".encode())
+            data = b""
+            while chunk := s.recv(4096):
+                data += chunk
+    except OSError:
+        return 0
+    m = re.search(rb"PROGRESS=(\d+)", data)
+    return int(m.group(1)) if m else 0
+
+
+def start_tor(router):
+    load_gate("tor")
+    gate("ip", "route", "replace", "default", "via", router, "dev", WAN)
+    run("systemctl", "reset-failed", "lumen-tor.service", check=False)
+    run("systemctl", "start", "lumen-tor.service")
+    last = -1
+    for _ in range(360):
+        p = tor_progress()
+        if p != last:
+            say(f"  Tor {p}%")
+            last = p
+        if p == 100:
+            break
+        time.sleep(0.5)
+    else:
+        raise Fail("Tor did not connect within 3 minutes")
+    set_dns(GATE_IP)
+
+
+def exit_info(mode):
+    """Ask the Tor Project's checker what the outside world sees."""
+    cmd = ["curl", "-q", "-4", "-sS", "--fail", "--max-time", "40"]
+    if mode == "tor":
+        cmd += ["--socks5-hostname", f"{GATE_IP}:9050"]
+    err = ""
+    for _ in range(3):
+        r = run(*cmd, CHECK_URL, check=False)
+        try:
+            d = json.loads(r.stdout)
+            return str(ipaddress.ip_address(d["IP"])), bool(d["IsTor"])
+        except (ValueError, KeyError, TypeError):
+            err = r.stderr.strip() or "unexpected answer"
+            time.sleep(2)
+    raise Fail(f"could not check the exit address ({err})")
+
+
+def cmd_mode(mode):
+    if mode == "vpn":
+        load_vpn()                         # fail before tearing anything down
+    say("Closing browsers and locking the network ...")
+    lock()
+    close_programs()
+    try:
+        run("hwclock", "--hctosys", "--utc", check=False)   # clock comes from the Mac
+        router = wait_wan()
+        say("Connecting to " + ("Tor" if mode == "tor" else "ProtonVPN") + " ...")
+        (start_tor if mode == "tor" else start_vpn)(router)
+        load_desktop(mode, root_only=True)
+        ip, is_tor = exit_info(mode)
+        if is_tor != (mode == "tor"):
+            raise Fail(f"exit address {ip} does not match {mode} mode")
+        load_desktop(mode)
+        set_state(mode)
+    except BaseException:
+        lock()
+        raise
+    say(f"Mode: {mode}. Websites see {ip}.")
+
+
+def cmd_status():
+    mode = read(RUN + "/mode", "locked")
+    say(f"mode: {mode}")
+    if mode == "vpn":
+        age = handshake_age()
+        ok = age is not None and age < 180
+        say(f"tunnel: {'up' if ok else 'DOWN, no traffic can leave'}")
+    elif mode == "tor":
+        say(f"tunnel: {'up' if tor_progress() == 100 else 'DOWN, no traffic can leave'}")
+    say("vpn file: " + ("present" if os.path.exists(VPN_FILE) else "none"))
+
+
+# ---------------------------------------------------------------- vpn file
+
+def parse_vpn(text):
+    """Keep only the values we need. PostUp and friends are never run."""
+    vals = {}
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if "=" in line:
+            k, v = (x.strip() for x in line.split("=", 1))
+            if k.lower() in vals and k.lower() in ("publickey", "endpoint", "privatekey"):
+                raise Fail("the file has more than one server; download a file with one")
+            vals.setdefault(k.lower(), v)
+    out = {}
+    for name, key in (("private", "privatekey"), ("public", "publickey"), ("psk", "presharedkey")):
+        v = vals.get(key)
+        if v is None and name == "psk":
+            continue
+        if not v or not re.fullmatch(r"[A-Za-z0-9+/]{43}=", v):
+            raise Fail(f"{key} is missing or not a WireGuard key")
+        out[name] = v
+    m = re.fullmatch(r"([0-9.]+):([0-9]{1,5})", vals.get("endpoint", ""))
+    if not m or not 0 < int(m.group(2)) < 65536:
+        raise Fail("Endpoint must be an IPv4 address and port")
+    try:
+        ep = ipaddress.IPv4Address(m.group(1))
+        addrs = [ipaddress.ip_interface(a.strip()) for a in vals.get("address", "").split(",") if a.strip()]
+        dns = [ipaddress.ip_address(a.strip()) for a in vals.get("dns", "").split(",") if a.strip()]
+    except ValueError as e:
+        raise Fail(str(e))
+    if any(ep in ipaddress.ip_network(n) for n in PRIVATE.split(", ")):
+        raise Fail("Endpoint is a private address")
+    v4 = [a for a in addrs if a.version == 4]
+    d4 = [d for d in dns if d.version == 4]
+    if not v4 or not d4:
+        raise Fail("the file needs an IPv4 Address and an IPv4 DNS line")
+    out.update(ip=str(ep), port=int(m.group(2)), address=str(v4[0]), dns=str(d4[0]))
+    return out
+
+
+def cmd_vpn_import():
+    vpn = parse_vpn(sys.stdin.read(65536))
+    os.makedirs(ETC + "/vpn", mode=0o700, exist_ok=True)
+    write(VPN_FILE, json.dumps(vpn), 0o600)
+    say("ProtonVPN file saved. Connect with: lumen mode vpn")
+
+
+# ---------------------------------------------------------------- golden image
+
+def cmd_seal():
+    """Remove everything that would link clones, then power off."""
+    if input("This wipes Tor state, VPN files, logs and IDs, then powers off.\n"
+             "Type seal to continue: ") != "seal":
+        raise Fail("cancelled")
+    lock()
+    run("systemctl", "stop", "lumen-dhcp.service", check=False)
+    script = r"""
+      rm -rf /var/lib/lumen-tor /etc/lumen/vpn /var/lib/systemd/random-seed
+      rm -rf /var/log/journal /run/log/journal
+      find /var/log -type f -exec truncate -s 0 {} +
+      rm -f /root/.*_history /home/*/.*_history /root/.lesshst /home/*/.lesshst
+      rm -f /etc/ssh/ssh_host_*
+      grep -lsE "^PrivateKey" /home/*/*.conf /home/*/*/*.conf /root/*.conf | while read -r f; do rm -f "$f"; done
+      apt-get clean
+      : > /etc/machine-id
+      [ -L /var/lib/dbus/machine-id ] || rm -f /var/lib/dbus/machine-id
+      fstrim -a || true
+      sync
+    """
+    run("sh", "-c", script)
+    if "--no-poweroff" not in sys.argv:
+        run("systemctl", "poweroff")
+
+
+def main():
+    args = sys.argv[1:]
+    if os.geteuid():
+        raise Fail("must run as root; use the lumen command")
+    if args == ["status"]:
+        return cmd_status()
+    if args == ["firewall"]:
+        return load_desktop()
+    os.makedirs(RUN, mode=0o755, exist_ok=True)
+    with open(RUN + "/.lock", "w") as lk:
+        try:
+            fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Fail("another lumen command is still running")
+        if args == ["boot"]:
+            cmd_boot()
+        elif args in (["mode", "tor"], ["mode", "vpn"]):
+            cmd_mode(args[1])
+        elif args == ["default"]:
+            if os.path.exists(VPN_FILE):
+                cmd_mode("vpn")
+            else:
+                say("No ProtonVPN file yet; staying locked.")
+        elif args == ["lock"]:
+            lock()
+            say("Mode: locked.")
+        elif args == ["vpn-import"]:
+            cmd_vpn_import()
+        elif args and args[0] == "seal":
+            cmd_seal()
+        else:
+            raise Fail("usage: lumen-gate status|mode tor|mode vpn|lock|vpn-import|seal")
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(1))
+    try:
+        main()
+    except Fail as e:
+        print(f"lumen: {e}", file=sys.stderr)
+        if "mode" in sys.argv[1:2]:
+            print("lumen: the network is locked unless `lumen status` says otherwise", file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)

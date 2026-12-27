@@ -1,0 +1,23 @@
+# Tor for the lumen gate. Only started by `lumen mode tor`.
+DataDirectory /var/lib/lumen-tor
+ClientOnly 1
+ClientUseIPv6 0
+ControlSocket /run/lumen-tor/control
+CookieAuthentication 1
+CookieAuthFile /run/lumen-tor/cookie
+Log notice stdout
+SocksPolicy accept 10.200.200.0/30
+SocksPolicy reject *
+DNSPort 10.200.200.1:5353
+# One port per tool: streams on different ports never share a circuit.
+SocksPort 10.200.200.1:9050 IsolateDestAddr
+SocksPort 10.200.200.1:9051
+SocksPort 10.200.200.1:9052
+SocksPort 10.200.200.1:9053
+SocksPort 10.200.200.1:9054
+SocksPort 10.200.200.1:9055
+SocksPort 10.200.200.1:9056
+SocksPort 10.200.200.1:9057
+SocksPort 10.200.200.1:9058
+SocksPort 10.200.200.1:9059
+%include /etc/lumen/torrc.d/*.conf

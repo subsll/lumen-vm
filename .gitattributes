@@ -1,0 +1,3 @@
+# The scripts run on Linux, so keep Linux line endings
+* text=auto eol=lf
+*.png binary

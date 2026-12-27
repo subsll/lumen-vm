@@ -1,0 +1,11 @@
+[Unit]
+Description=Lumen: network state for the top-bar icon
+After=lumen-gate.service
+
+[Service]
+ExecStart=/usr/local/sbin/lumen-watch
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

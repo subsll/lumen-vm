@@ -1,3 +1,5 @@
+![The lumen tools menu on the Lumen VM desktop, with ProtonVPN on](docs/desktop.png)
+
 # Lumen VM
 
 Scripts that turn a fresh Debian 13 virtual machine into a disposable machine for OSINT investigations.
@@ -228,11 +230,11 @@ Nothing updates itself. The [toolkit README](lumen-osint/README.md#update) says 
 
 ## What has been tested
 
-- **In UTM on an M-series Mac, with Debian 13 and GNOME:** the network lock and the top bar icon install.
+- **In UTM on an M-series Mac, with Debian 13 and GNOME:** the network lock, the toolkit and the top bar icon install, the tool menu opens, and the VM connects through ProtonVPN.
 - **In simulated setups:** the network lock, mode switching, dropped connections and leak tests, with a simulated ProtonVPN server and a private Tor network.
 - **In Debian 13 containers:** the full toolkit install on Intel, running it again, repairing damaged tools, and the tool menu in all three modes. The command-line tools and LibreWolf were also installed on emulated arm64.
 
-**Not confirmed yet:** the leak tests in UTM with the real ProtonVPN and Tor networks, the current toolkit in UTM, searches that need a login or API key, the Xfce desktop on screen, and these steps from start to finish on one new VM.
+**Not confirmed yet:** the leak tests in UTM with the real ProtonVPN and Tor networks, switching to the real Tor network, searches that need a login or API key, the Xfce desktop on screen, and these steps from start to finish on one new VM.
 
 ## Licence
 

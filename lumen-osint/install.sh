@@ -183,7 +183,7 @@ fi
 if [ "$browser" = 1 ]; then . ./browser.sh; fi
 
 step "Tool menu"
-./menu.sh
+bash ./menu.sh
 
 step "Closing these programs when the network mode changes"
 install -d -m 755 /etc/lumen

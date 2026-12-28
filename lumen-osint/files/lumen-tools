@@ -26,6 +26,7 @@ NETWORK = {"vpn": "ProtonVPN", "tor": "Tor"}
 RELEASES = "https://github.com/subsll/lumen-vm/releases"
 VERSION_FILE = "/usr/local/share/lumen/version"
 BASE_VM = "/run/lumen-base"          # made at boot by lumen-base, and never in a clone
+NO_NOTICE = "/etc/lumen/no-update-notice"
 SEEN = os.path.expanduser("~/.cache/lumen/release")   # line 1: time of the last check, line 2: newest release
 DAY = 24 * 3600
 TAG = re.compile(r"v?(\d{1,6}(?:\.\d{1,6}){0,3})")
@@ -90,6 +91,10 @@ def number(tag):
     return [int(n) for n in m[1].split(".")] if m else None
 
 
+def may_look():
+    return os.path.exists(BASE_VM) and not os.path.exists(NO_NOTICE)
+
+
 def first_lines(path):
     """The first two lines of a file, empty where missing."""
     try:
@@ -111,7 +116,7 @@ class Checker:
         last, tag = first_lines(SEEN)
         age = time.time() - int(last) if last.isdecimal() else DAY
         # A time in the future means that the clock was wrong, so check again.
-        if not os.path.exists(BASE_VM) or mode() != "vpn" or 0 <= age < DAY:
+        if not may_look() or mode() != "vpn" or 0 <= age < DAY:
             return
         try:
             self.save(tag)       # before asking, so that a failure also waits a day
@@ -141,7 +146,7 @@ class Checker:
 
 def notice():
     """Two lines about a newer release, or none."""
-    if not os.path.exists(BASE_VM):
+    if not may_look():
         return []
     new, have = first_lines(SEEN)[1], first_lines(VERSION_FILE)[0]
     if not number(new) or (number(have) and number(new) <= number(have)):

@@ -18,8 +18,10 @@ import tempfile
 REPO = "https://github.com/subsll/lumen-vm"
 STATE = "/usr/local/share/lumen"      # last installed sources and version
 BASE = STATE + "/src"
-OSINT, INDICATOR, PHASE1 = "lumen-osint", "lumen-indicator", "lumen-phase1"
-PARTS = (OSINT, INDICATOR, PHASE1)    # install order: phase 1 cuts the network, so it goes last
+OSINT, INDICATOR, APP, PHASE1 = "lumen-osint", "lumen-indicator", "lumen-app", "lumen-phase1"
+# Optional parts, updated only where this program is present.
+OPTIONAL = {INDICATOR: "/usr/local/sbin/lumen-watch", APP: "/usr/local/bin/lumen-app"}
+PARTS = (OSINT, INDICATOR, APP, PHASE1)   # install order: phase 1 cuts the network, so it goes last
 INERT = {"README.md", "mac-capture.sh"}   # not used inside the VM
 MAX_BYTES = 50_000_000
 # Characters that could hide or reorder text on the screen.
@@ -107,7 +109,10 @@ def files(folder):
 def installed_programs(part, new):
     """Whether the programs of a part are already installed exactly as in the release."""
     user = read("/etc/lumen/user").encode()
-    for name, data in files(f"{new}/{part}/files").items():
+    programs = files(f"{new}/{part}/files")
+    if part == APP:
+        programs["versions.env"] = files(f"{new}/{part}").get("versions.env", b"")
+    for name, data in programs.items():
         base = os.path.basename(name)
         if base.endswith(".service"):
             target = "/etc/systemd/system/" + base
@@ -115,6 +120,9 @@ def installed_programs(part, new):
             target, data = "/etc/polkit-1/rules.d/" + base, data.replace(b"@USER@", user)
         elif name.startswith("lumen-status@lumen/"):
             target = "/usr/share/gnome-shell/extensions/" + name
+        elif part == APP:
+            target = {"lumen-app": "/usr/local/bin/lumen-app", "run": "/usr/local/lib/lumen-app/run",
+                      "compose": "/usr/local/lib/lumen-app/compose"}.get(name, "/opt/lumen-app/" + base)
         else:
             target = {"lumen": "/usr/local/bin/lumen", "torrc": "/etc/lumen/torrc",
                       "dhcp-event": "/usr/local/lib/lumen/dhcp-event"}.get(name, "/usr/local/sbin/" + base)
@@ -167,7 +175,7 @@ def compare(part, old, new):
 
 
 def pins(tree):
-    """The pinned versions in the toolkit: {name: (version, Go module or None)}."""
+    """The pinned versions in a part: {name: (version, source address or None)}."""
     text = lambda name: tree.get(name, b"").decode("utf-8", "replace")
     found = {}
     for row in text("go.tsv").splitlines():
@@ -179,6 +187,13 @@ def pins(tree):
         f = row.split("\t")
         if len(f) > 2 and not row.startswith("#"):
             found["add-on " + f[0]] = (f[2], None)
+    env = dict(re.findall(r"^([A-Z_]+)=(\S+)$", text("versions.env"), re.M))
+    repo = env.pop("LUMEN_REPO", "")
+    for name, value in env.items():
+        if name == "LUMEN_COMMIT":
+            found["Lumen app"] = (value, repo.removeprefix("https://"))
+        else:
+            found["Lumen app: " + name.lower()] = (value, None)
     for name in tree:
         if name.startswith("locks/"):
             tool = name[6:].removesuffix(".txt")
@@ -264,7 +279,7 @@ def update(only_diff, folder):
     for part in PARTS:
         if not os.path.isdir(f"{new}/{part}"):
             continue
-        if part == INDICATOR and not os.path.exists("/usr/local/sbin/lumen-watch"):
+        if part in OPTIONAL and not os.path.exists(OPTIONAL[part]):
             print(f"{part} is not installed here, so it is left out.")
             continue
         theirs = files(f"{new}/{part}")
@@ -280,8 +295,8 @@ def update(only_diff, folder):
             s.insert(0, f"  {part}: no copy of the installed version was kept, so all of it is shown as new")
         diff += d
         summary += s
-        if part == OSINT and known:
-            versions = version_changes(ours, theirs)
+        if known:
+            versions += version_changes(ours, theirs)
         used = {n for n in ours.keys() | theirs.keys() if ours.get(n) != theirs.get(n)} - INERT
         (todo if used else adopt).append(part)
 

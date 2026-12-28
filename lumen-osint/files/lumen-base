@@ -1,17 +1,20 @@
 #!/bin/sh
-# Decides if this VM may look for updates by itself: only the VM Lumen was installed in, never a clone.
+# Finds out at boot if this is the VM Lumen was installed in (/run/lumen-base) or a clone of it (/run/lumen-clone).
+# Only the first may look for updates by itself. If it cannot tell, it makes neither file.
 # UTM gives every clone a new UUID. A clone carries the base VM's fingerprint, but its own UUID does not match it.
 # lumen-base record: used by the installer. An existing fingerprint is kept, so a clone never becomes a base VM.
 set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 known=/etc/lumen/base-vm
-allow=/run/lumen-base
-rm -f "$allow"
+rm -f /run/lumen-base /run/lumen-clone
 uuid=$(cat /sys/class/dmi/id/product_uuid 2>/dev/null || true)
 case $uuid in
   ''|00000000-*|[Ff][Ff][Ff][Ff][Ff][Ff][Ff][Ff]-*) exit 0 ;;   # unknown, so stay silent
 esac
 print=$(printf 'lumen base %s' "$uuid" | sha256sum | cut -d' ' -f1)
 if [ "${1:-}" = record ] && [ ! -e "$known" ]; then echo "$print" > "$known"; fi
-if [ "$(cat "$known" 2>/dev/null || true)" = "$print" ]; then : > "$allow"; fi
+have=$(cat "$known" 2>/dev/null || true)
+if [ "$have" = "$print" ]; then : > /run/lumen-base
+elif printf %s "$have" | grep -Eqx '[0-9a-f]{64}'; then : > /run/lumen-clone
+fi

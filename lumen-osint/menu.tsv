@@ -109,5 +109,8 @@ Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	
 Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Check if a file is already in a case	stratum compare -w {folder_of_the_case} {file}
 Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Write the case report	stratum report -w {folder_of_the_case}
 Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Show all options	stratum help
+Cases and evidence	lumen-app	Cases, encrypted evidence and page captures	offline	Start the app	lumen-app start
+Cases and evidence	lumen-app	Cases, encrypted evidence and page captures	offline	Stop the app	lumen-app stop
+Cases and evidence	lumen-app	Cases, encrypted evidence and page captures	offline	Show if it is running	lumen-app status
 Browser	librewolf	Private browser with the OSINT add-ons	both	Open LibreWolf	librewolf
 Browser	librewolf	Private browser with the OSINT add-ons	both	Open a web address	librewolf {URL}

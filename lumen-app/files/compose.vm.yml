@@ -1,0 +1,23 @@
+# Added on top of Lumen's own docker-compose.yml. Pins what the images are built
+# from, and lets the capture browser follow the network mode of the VM.
+x-backend: &backend
+  additional_contexts:
+    "golang:1.27-alpine": docker-image://${GOLANG}
+    "alpine:3": docker-image://${ALPINE}
+    "chromedp/headless-shell:latest": docker-image://${HEADLESS}
+    "gcr.io/distroless/static-debian12:nonroot": docker-image://${DISTROLESS}
+
+services:
+  proxy: { image: "${CADDY}", pull_policy: missing }
+  db: { image: "${POSTGRES}", pull_policy: missing }
+  web:
+    build:
+      additional_contexts:
+        "node:24-alpine": docker-image://${NODE}
+  api: { build: *backend }
+  vault: { build: *backend }
+  metadata: { build: *backend }
+  capture:
+    build: *backend
+    environment:
+      CAPTURE_PROXY: ${CAPTURE_PROXY:-}

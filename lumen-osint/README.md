@@ -37,7 +37,7 @@ For code repositories, `trufflehog` and `gitrob` search online, and `repo-clone`
 
 Nothing updates itself; the tools' own update checks are off where they can be switched off. (Sherlock, GHunt and Waymore still ask GitHub for the newest version number when run.) `lumen update` fetches the newest release of [lumen-vm](https://github.com/subsll/lumen-vm), shows what changed and installs it only after you type `yes`. `lumen update --diff` only shows the changes. It asks for the root password and needs ProtonVPN mode. The last installed version is kept in `/usr/local/share/lumen` for the comparison.
 
-`lumen tools` tells you when a newer release is out, with a link to it. It asks GitHub at most once a day, only in ProtonVPN mode and only in the VM where Lumen was installed. Clones never ask: UTM gives them a new machine ID, so they no longer match. To turn it off in the base VM too, run `echo off > /etc/lumen/base-vm` as root and restart.
+`lumen tools` tells you when a newer release is out, with a link to it. It asks GitHub at most once a day, only in ProtonVPN mode and only in the VM where Lumen was installed. Clones never ask: UTM gives them a new machine ID, so they no longer match. To turn it off in the base VM too, run `touch /etc/lumen/no-update-notice` as root.
 
 LibreWolf and Debian packages are not part of a release. Running `install.sh --update` as root takes their newest versions.
 

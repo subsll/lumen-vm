@@ -1,0 +1,36 @@
+#!/bin/sh
+# lumen-app: start and stop the Lumen case and evidence app.
+url=http://localhost:8080
+case "$*" in
+  start)
+    if [ ! -e /run/lumen-clone ]; then
+      echo "lumen-app: this is the base VM, or it can't be told if it is a clone. The app starts only in a clone," >&2
+      echo "because its vault key is made at the first start and every clone of this VM would share it." >&2
+      echo "To use the app in this VM anyway, and never clone it again, run as root (su -): lumen-app allow" >&2
+      exit 1
+    fi
+    echo "Starting the Lumen app. The first start takes the longest."
+    systemctl start lumen-app.service || { echo "lumen-app: it did not start. As root, run: journalctl -u lumen-app -u lumen-app-docker" >&2; exit 1; }
+    echo "Ready. Open $url in LibreWolf." ;;
+  stop) systemctl stop lumen-app.service && echo "Stopped. Your cases are kept in this VM." ;;
+  status)
+    if systemctl -q is-active lumen-app.service; then echo "running at $url"; else echo "not running"; fi ;;
+  allow)
+    # For a VM where Lumen was installed after cloning, so it was recorded as the base VM.
+    [ "$(id -u)" = 0 ] || { echo "lumen-app: run this as root (su -)" >&2; exit 1; }
+    if [ -e /run/lumen-clone ]; then echo "The app can already start here. As your normal user, run: lumen-app start"; exit 0; fi
+    echo "This marks this VM as a case VM, so the app can start here."
+    echo "Do not clone it afterwards: every clone would hold the same vault key and this VM's cases."
+    echo "The menu will no longer tell you about new releases in this VM. lumen update still works."
+    printf 'Type yes to continue: '
+    read -r answer || answer=
+    [ "$answer" = yes ] || { echo "Stopped. Nothing was changed."; exit 1; }
+    # A fingerprint that fits no VM, so lumen-base sees this one as a clone, also after a restart.
+    printf '%064d\n' 0 > /etc/lumen/base-vm
+    /usr/local/sbin/lumen-base
+    [ -e /run/lumen-clone ] || { echo "lumen-app: this VM has no readable machine ID, so the app can't start here." >&2; exit 1; }
+    echo "Done. As your normal user, run: lumen-app start" ;;
+  *)
+    echo "usage: lumen-app start|stop|status, or as root: lumen-app allow" >&2
+    exit 2 ;;
+esac

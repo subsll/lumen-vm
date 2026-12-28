@@ -1,0 +1,25 @@
+[Unit]
+Description=Lumen app: Docker, as an account without rights and in its own network
+After=lumen-gate.service
+PartOf=lumen-app.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=lumenapp
+RuntimeDirectory=lumen-app
+RuntimeDirectoryMode=0700
+Environment=HOME=/var/lib/lumen-app XDG_RUNTIME_DIR=/run/lumen-app
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin
+# An account without rights cannot load these itself.
+ExecStartPre=-+/usr/sbin/modprobe -aq tun overlay bridge br_netfilter veth nf_tables nft_compat nft_chain_nat nf_nat xt_nat xt_MASQUERADE xt_addrtype xt_conntrack xt_comment xt_mark xt_tcpudp
+ExecStart=/usr/share/docker.io/contrib/dockerd-rootless.sh --exec-opt native.cgroupdriver=cgroupfs --log-driver=local
+Delegate=yes
+KillMode=mixed
+LimitNOFILE=524288
+# Docker without root cannot limit single containers here, so limit them together.
+MemoryMax=75%
+TasksMax=4096
+OOMPolicy=continue
+TimeoutStartSec=120

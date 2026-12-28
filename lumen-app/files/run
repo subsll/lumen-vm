@@ -1,0 +1,36 @@
+#!/bin/bash
+# Keeps the Lumen app running and lets its capture browser follow the network mode.
+# The lock itself does not depend on this: in the wrong mode a capture only fails.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+keys=/var/lib/lumen-app/keys.env
+umask 077
+
+if [ ! -e "$keys" ]; then       # first start in this clone
+  {
+    echo "LUMEN_MASTER_KEY=$(openssl rand -base64 32)"
+    echo "VAULT_TOKEN=$(openssl rand -hex 32)"
+    echo "METADATA_TOKEN=$(openssl rand -hex 32)"
+    echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+  } > "$keys.new"
+  mv "$keys.new" "$keys"
+fi
+
+proxy() {
+  if [ "$(cat /run/lumen/mode 2>/dev/null)" = tor ]; then
+    local socks
+    socks=$(cat /run/lumen/socks) && echo "socks5://${socks%:*}:9051"
+  fi
+}
+
+up() { CAPTURE_PROXY=$1 "$here/compose" up -d --no-build "${@:2}"; }
+
+now=$(proxy)
+up "$now"
+until curl -q -fsS --noproxy '*' --max-time 5 -o /dev/null http://localhost:8080/; do sleep 1; done
+systemd-notify --ready
+while sleep 1; do
+  new=$(proxy) || continue
+  [ "$new" != "$now" ] || continue
+  if up "$new" --no-deps capture; then now=$new; fi
+done

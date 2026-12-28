@@ -19,6 +19,7 @@ It is made for [UTM](https://mac.getutm.app/) on a Mac with an M-series chip.
 | [`lumen-phase1/`](lumen-phase1/) | The network lock, the `lumen` command and the leak tests | Yes, install first |
 | [`lumen-osint/`](lumen-osint/) | OSINT tools, LibreWolf and a small Xfce desktop | Yes, install second |
 | [`lumen-indicator/`](lumen-indicator/) | VPN/Tor icon and switch in the top bar | Optional, GNOME only |
+| [`lumen-app/`](lumen-app/) | The [Lumen](https://github.com/subsll/Lumen) app for cases, encrypted evidence and page captures | Optional |
 
 ## Before you start
 
@@ -116,7 +117,9 @@ When it is done, type `exit`. With Xfce, run `startx` as `user` to open the desk
 
 Don't open LibreWolf in this base VM. Its profile would be copied into every clone.
 
-## 6. Optional: the top bar icon (GNOME only)
+## 6. Optional extras
+
+### The top bar icon (GNOME only)
 
 As root (`su -`):
 
@@ -127,6 +130,20 @@ bash /root/lumen-vm/lumen-indicator/install.sh
 Log out and back in. The icon next to the sound icon shows the network state, and its menu switches between ProtonVPN and Tor.
 
 ![The top bar icon with its menu open, showing that Tor is on](docs/top-bar.png)
+
+### The Lumen app
+
+[Lumen](https://github.com/subsll/Lumen) keeps cases, encrypted evidence and page captures, at `http://localhost:8080` inside the VM. It runs in Docker with its own limited account, so the network lock applies to it too. It needs 8 GB of free disk space.
+
+In ProtonVPN mode, as root (`su -`):
+
+```
+bash /root/lumen-vm/lumen-app/install.sh
+```
+
+Building it can take 20 minutes. If the folder doesn't exist because you installed an older version, run `lumen update` first. Then remove `/root/lumen-vm` and download the repository again with the lines from step 3, without the last one.
+
+Start it only in clones, with `lumen-app start`. It refuses to start in the base VM, because every clone would then share the same encryption key. If you installed Lumen inside a clone, run `lumen-app allow` there as root first, and don't clone that VM again. The [app README](lumen-app/README.md) explains captures in each network mode.
 
 ## 7. Test for leaks
 
@@ -159,7 +176,7 @@ This removes Tor state, the ProtonVPN file, logs and machine IDs, then powers th
 1. Clone the base VM in UTM and start the clone.
 2. Send in a ProtonVPN file and load it, as in step 4. You can skip this if the case only uses Tor.
 3. Run `lumen mode tor` and do your work.
-4. Copy out what you need to keep, then delete the clone.
+4. Copy out what you need to keep, then delete the clone. **If you used the Lumen app, export every case first.** The evidence and the key to it exist only in that clone.
 
 Start the base VM only to maintain it, and seal it again afterwards.
 
@@ -177,6 +194,7 @@ Run these as `user`:
 | `lumen leaktest` | Run the leak tests |
 | `lumen tools` | Pick a tool from a menu and start it |
 | `lumen update` | Show what changed in the newest release, and install it if you approve |
+| `lumen-app start` | Start the Lumen app, if you installed it. `stop` and `status` work too |
 | `osint-tools` | List the installed tools and the modes they work in |
 | `librewolf` | Open the browser, with a separate profile for each mode |
 
@@ -196,7 +214,7 @@ The menu in `lumen tools` uses these categories:
 | Web archives | gau, waymore |
 | Video and image downloads | yt-dlp, gallery-dl |
 | Files and metadata | exiftool, mat2, mediainfo, [metacairn](https://github.com/subsll/metacairn), tesseract, pdfinfo, pdftotext |
-| Cases and evidence | [stratum](https://github.com/subsll/stratum) |
+| Cases and evidence | [stratum](https://github.com/subsll/stratum), and [Lumen](https://github.com/subsll/Lumen) if you installed `lumen-app` |
 | Browser | librewolf |
 
 amass, dnsx and theHarvester work only in ProtonVPN mode. They need direct DNS and would wrongly report "nothing found" through Tor, so they refuse to start there. For the same reason, subsoil runs only with `--passive` and envelode only with `--no-dns` in Tor mode.
@@ -219,7 +237,7 @@ lumen update
 
 It asks for the root password, downloads the newest [release](https://github.com/subsll/lumen-vm/releases) and shows every changed line compared with what you have. Nothing is installed until you type `yes`. Use `lumen update --diff` to only look. If the network lock changed, restart the VM and run the leak tests on a clone again. Then seal the base VM.
 
-`lumen tools` tells you when a newer release is out, with a link to it. It asks GitHub at most once a day, only in ProtonVPN mode and only in the VM where Lumen was installed. Clones never ask: UTM gives them a new machine ID, so they no longer match. To turn it off in the base VM too, run `echo off > /etc/lumen/base-vm` as root and restart.
+`lumen tools` tells you when a newer release is out, with a link to it. It asks GitHub at most once a day, only in ProtonVPN mode and only in the VM where Lumen was installed. Clones never ask: UTM gives them a new machine ID, so they no longer match. To turn it off in the base VM too, run `touch /etc/lumen/no-update-notice` as root.
 
 The diff shows new version numbers and checksums of the tools, not the tools' own code. For Go tools it also prints links to their code changes on GitHub.
 
@@ -253,8 +271,9 @@ LibreWolf and Debian packages are not part of a release. To take their newest ve
 - **In UTM on an M-series Mac, with Debian 13 and GNOME:** the network lock, the toolkit and the top bar icon install, the tool menu opens, and the VM connects through ProtonVPN.
 - **In simulated setups:** the network lock, mode switching, dropped connections and leak tests, with a simulated ProtonVPN server and a private Tor network.
 - **In Debian 13 containers:** the full toolkit install on Intel, running it again, repairing damaged tools, the tool menu in all three modes, and `lumen update` with test releases. The command-line tools and LibreWolf were also installed on emulated arm64.
+- **The Lumen app:** installed in a Debian 13 container and started in an emulated Debian 13 VM, both on Intel, with stand-ins for ProtonVPN and Tor.
 
-**Not confirmed yet:** `lumen update` with a real release from GitHub, the leak tests in UTM with the real ProtonVPN and Tor networks, switching to the real Tor network, searches that need a login or API key, the Xfce desktop on screen, and these steps from start to finish on one new VM.
+**Not confirmed yet:** installing a real release with `lumen update`, the Lumen app in UTM, the leak tests in UTM with the real ProtonVPN and Tor networks, switching to the real Tor network, searches that need a login or API key, the Xfce desktop on screen, and these steps from start to finish on one new VM.
 
 ## Licence
 

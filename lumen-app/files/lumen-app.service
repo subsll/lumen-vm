@@ -1,0 +1,17 @@
+[Unit]
+Description=Lumen app: cases and evidence on http://localhost:8080
+BindsTo=lumen-app-docker.service
+After=lumen-app-docker.service
+# Only in a clone: a vault key made in the base VM would end up in every clone.
+AssertPathExists=/run/lumen-clone
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=lumenapp
+Environment=HOME=/var/lib/lumen-app
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/local/lib/lumen-app/run
+ExecStopPost=/usr/local/lib/lumen-app/compose stop -t 10
+TimeoutStartSec=300
+TimeoutStopSec=60

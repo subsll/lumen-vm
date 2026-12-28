@@ -62,6 +62,21 @@ Domains and websites	dnsx	Looks up all DNS records	vpn	Show all options	dnsx -h
 Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Map a domain (slow)	amass enum -d {domain}
 Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Show the names found earlier	amass subs -names -d {domain}
 Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Show all options	amass -h
+Code repositories	trufflehog	Finds leaked keys and passwords in code online	both	Scan one repository, history included	trufflehog git {URL_of_the_repository}
+Code repositories	trufflehog	Finds leaked keys and passwords in code online	both	Scan a GitHub organisation or user (no token, slow for many repositories)	trufflehog github --org={organisation_or_user}
+Code repositories	trufflehog	Finds leaked keys and passwords in code online	both	Same, with your GitHub token (links the search to your account)	trufflehog github --org={organisation_or_user} --token={secret_GitHub_token}
+Code repositories	trufflehog	Finds leaked keys and passwords in code online	offline	Scan a folder	trufflehog filesystem {folder}
+Code repositories	trufflehog	Finds leaked keys and passwords in code online	offline	Show all options	trufflehog --help
+Code repositories	gitrob	Finds sensitive files of a user or organisation (needs a token)	both	Scan on GitHub, results at http://127.0.0.1:9393	gitrob -no-expand-orgs -github-access-token {secret_GitHub_token} {GitHub_user_or_organisation}
+Code repositories	gitrob	Finds sensitive files of a user or organisation (needs a token)	both	Scan on GitHub and save the results	gitrob -no-expand-orgs -exit-on-finish -save {new_file_name} -github-access-token {secret_GitHub_token} {GitHub_user_or_organisation}
+Code repositories	gitrob	Finds sensitive files of a user or organisation (needs a token)	both	Scan on GitLab, results at http://127.0.0.1:9393	gitrob -no-expand-orgs -gitlab-access-token {secret_GitLab_token} {GitLab_user_or_group_number}
+Code repositories	gitrob	Finds sensitive files of a user or organisation (needs a token)	both	Open saved GitHub results at http://127.0.0.1:9393	gitrob -github-access-token none -load {file_with_the_results}
+Code repositories	gitrob	Finds sensitive files of a user or organisation (needs a token)	offline	Show all options	gitrob -h
+Code repositories	repo-clone	Downloads a repository with its history	both	Download a repository into this folder	repo-clone {URL_of_the_repository}
+Code repositories	gitleaks	Finds leaked keys and passwords in downloaded code	offline	Scan a downloaded repository, history included	gitleaks git -v --exit-code 0 --ignore-gitleaks-allow {folder_of_the_repository}
+Code repositories	gitleaks	Finds leaked keys and passwords in downloaded code	offline	Same, and save a report	gitleaks git -v --exit-code 0 --ignore-gitleaks-allow -r {new_file_name.json} {folder_of_the_repository}
+Code repositories	gitleaks	Finds leaked keys and passwords in downloaded code	offline	Scan a folder or file without history	gitleaks dir -v --exit-code 0 --ignore-gitleaks-allow {file_or_folder}
+Code repositories	gitleaks	Finds leaked keys and passwords in downloaded code	offline	Show all options	gitleaks --help
 Web archives	waymore	Collects old links from web archives	both	Collect links for a domain	waymore -mode U -oU waymore-links.txt -i {domain}
 Web archives	waymore	Collects old links from web archives	both	Show all options	waymore --help
 Web archives	gau	Lists known URLs of a domain	both	List known URLs	gau {domain}

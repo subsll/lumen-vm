@@ -1,5 +1,6 @@
 # command	program	how it uses Tor	Tor port	arguments always added	extra environment
 # Tor: torsocks | proxy=FLAG | env=VARIABLE | no (refuses to run in Tor mode)
+#      httpenv (sets the usual proxy variables)
 #      partial=FLAG (needs direct DNS unless FLAG is given) | offline (never uses the network)
 sherlock	venv/sherlock/bin/sherlock	torsocks	9053	--local	-
 maigret	venv/maigret/bin/maigret	proxy=--proxy	9053	--no-autoupdate	-
@@ -23,3 +24,7 @@ subsoil	bin/subsoil	partial=--passive	9057	-	-
 envelode	bin/envelode	partial=--no-dns	9057	-	-
 stratum	bin/stratum	offline	-	-	-
 metacairn	bin/metacairn	offline	-	-	-
+trufflehog	bin/trufflehog	httpenv	9057	--no-update	-
+gitrob	bin/gitrob	httpenv	9057	-in-mem-clone	-
+gitleaks	bin/gitleaks	offline	-	-	GITLEAKS_CONFIG_TOML=extend = {useDefault = true}
+repo-clone	/usr/bin/git	torsocks	9057	-c user.name=user -c user.email=user@localhost clone	GIT_TERMINAL_PROMPT=0

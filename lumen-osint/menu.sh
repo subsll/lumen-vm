@@ -14,6 +14,12 @@ install -m 644 menu.tsv /opt/lumen-osint/menu.tsv
 install -m 755 files/lumen-tools /usr/local/bin/lumen-tools
 install -d -m 755 /usr/local/sbin
 install -m 755 files/lumen-update /usr/local/sbin/lumen-update
+# The update notice in the menu: only in this VM, not in clones made from it.
+install -m 755 files/lumen-base /usr/local/sbin/lumen-base
+install -d -m 755 /etc/lumen
+install -m 644 files/lumen-base.service /etc/systemd/system/lumen-base.service
+if command -v systemctl >/dev/null; then systemctl enable -q lumen-base.service; fi
+/usr/local/sbin/lumen-base record
 
 # Insert the missing lines instead of replacing the file, so other changes to it stay.
 cmd=/usr/local/bin/lumen

@@ -1,0 +1,10 @@
+[Unit]
+Description=Lumen: allow the update notice in the base VM only
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lumen-base
+
+[Install]
+WantedBy=multi-user.target

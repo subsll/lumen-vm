@@ -22,6 +22,17 @@ unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
 umask 077
 
 has() { local want=$1 a; shift; for a in "$@"; do [ "$a" != "$want" ] || return 0; done; return 1; }
+# trufflehog can log in with every key it finds, at the service the key belongs to. Only with --verify.
+if [ "$name" = trufflehog ]; then
+  if has --verify "$@"; then
+    keep=(); for a in "$@"; do [ "$a" = --verify ] || keep+=("$a"); done
+    set -- "${keep[@]}"
+    verify=1
+  else
+    has --no-verification "$@" || args="$args --no-verification"
+    verify=0
+  fi
+fi
 # Work on local files needs no network, so it is allowed in every mode.
 offline=0
 case "$name ${1:-help}" in
@@ -29,6 +40,8 @@ case "$name ${1:-help}" in
   subsoil\ *)  if has -h "$@" || has --help "$@"; then offline=1; fi ;;
   "envelode help") offline=1 ;;
   envelode\ *) if has --no-dns "$@" || has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
+  "trufflehog filesystem"|"trufflehog help") [ "$verify" = 1 ] || offline=1 ;;
+  trufflehog\ *|gitrob\ *) if has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
   *) [ "$tor" != offline ] || offline=1 ;;
 esac
 # shellcheck disable=SC2086
@@ -52,6 +65,12 @@ case $mode in
         exec "$prog" $args "${tor#proxy=}" "socks5://$host:$port" "$@" ;;
       env=*)
         export "${tor#env=}=socks5://$host:$port"
+        # shellcheck disable=SC2086
+        exec "$prog" $args "$@" ;;
+      httpenv)
+        # socks5h: the name of the site is looked up by Tor too.
+        export HTTP_PROXY="socks5h://$host:$port" HTTPS_PROXY="socks5h://$host:$port"
+        export http_proxy=$HTTP_PROXY https_proxy=$HTTPS_PROXY
         # shellcheck disable=SC2086
         exec "$prog" $args "$@" ;;
       partial=*)

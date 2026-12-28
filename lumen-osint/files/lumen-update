@@ -195,11 +195,11 @@ def version_changes(old, new):
         if a == b:
             continue
         out.append(clean(f"  {name}: {a} -> {b}"))
-        repo = re.match(r"github\.com/[\w.-]+/[\w.-]+", module or "")
+        repo = re.match(r"(?:git:https://)?(github\.com/[\w.-]+/[\w.-]+)", module or "")
         if repo and name in old and name in new:
             # A version made from a commit ends in that commit.
             a, b = (re.sub(r"^v.*[-.]\d{14}-([0-9a-f]{12})$", r"\1", v) for v in (a, b))
-            out.append(clean(f"      its code changes: https://{repo[0]}/compare/{a}...{b}"))
+            out.append(clean(f"      its code changes: https://{repo[1]}/compare/{a}...{b}"))
     return out
 
 

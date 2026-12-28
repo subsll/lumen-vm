@@ -49,7 +49,10 @@ install -d -m 755 "$base" "$base/venv" "$base/bin" /usr/local/bin
 
 has_pkg() { [ "$(dpkg-query -W -f '${db:Status-Status}' "$1" 2>/dev/null || true)" = installed ]; }
 go_sum()  { if [ "$arch" = arm64 ]; then echo "$1"; else echo "$2"; fi; }
-go_ready() { [ -x "$base/bin/$1" ] && [ "$(sha256sum < "$base/bin/$1" | cut -d' ' -f1)" = "$2" ]; }
+go_ready() {
+  [ "$1" != gitrob ] || { [ -s "$base/gitrob/filesignatures.json" ] && [ -s "$base/gitrob/contentsignatures.json" ]; } || return 1
+  [ -x "$base/bin/$1" ] && [ "$(sha256sum < "$base/bin/$1" | cut -d' ' -f1)" = "$2" ]
+}
 # A Python tool is ready when every library in its lock file is there, complete and at the pinned version.
 venv_ready() {
   [ -x "$base/venv/$1/bin/$2" ] || return 1
@@ -147,6 +150,10 @@ if [ "$tools" = 1 ]; then
     printf '%s\t%s\n' "$cmd" "$("$new/bin/python" -c 'import sys,importlib.metadata as m; print(m.version(sys.argv[1]))' "$dist")" >> "$tmp/installed.tsv"
   done < python.tsv
 
+  gorun() {
+    env HOME="$tmp" GOPATH="$tmp/go" GOBIN="$tmp/gobin" GOCACHE="$tmp/gocache" CGO_ENABLED=0 GOFLAGS=-trimpath \
+        GOTOOLCHAIN=$go_toolchain GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOTELEMETRY=off "$@"
+  }
   step "Go tools (built here, then compared with the reviewed checksums)"
   while IFS=$'\t' read -r cmd module sum_arm64 sum_amd64 stamp; do
     case $cmd in ''|\#*) continue ;; esac
@@ -154,13 +161,30 @@ if [ "$tools" = 1 ]; then
     want=$(go_sum "$sum_arm64" "$sum_amd64")
     if go_ready "$cmd" "$want"; then echo "  $cmd: already installed"; continue; fi
     echo "  $cmd: building"
-    env HOME="$tmp" GOPATH="$tmp/go" GOBIN="$tmp/gobin" GOCACHE="$tmp/gocache" CGO_ENABLED=0 GOFLAGS=-trimpath \
-        GOTOOLCHAIN=$go_toolchain GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOTELEMETRY=off \
-        go install ${stamp:+-ldflags "-X $stamp"} "$module"
+    if [ "${module#git:}" = "$module" ]; then
+      gorun go install ${stamp:+-ldflags "-X $stamp"} "$module"
+    else
+      from=${module#git:} from=${from%@*}   # ADDRESS@COMMIT
+      src=$tmp/src/$cmd
+      git init -q "$src"
+      git -C "$src" fetch -q --depth 1 "${from%@*}" "${from##*@}"
+      git -C "$src" -c advice.detachedHead=false checkout -q "${from##*@}"
+      if [ "$cmd" = gitrob ]; then
+        # gitrob looks for its signature files in the current folder; give it a fixed place.
+        sed -i "s#\"\./\(file\|content\)signatures\.json\"#\"$base/gitrob/\1signatures.json\"#" "$src/matching/signatures.go"
+        install -d -m 755 "$base/gitrob"
+        install -m 644 "$src/filesignatures.json" "$src/contentsignatures.json" "$base/gitrob/"
+      fi
+      # trufflehog is large: compile fewer parts at once when memory is short.
+      jobs=$(awk -v max="$(nproc)" '/^MemAvailable/ {j = int($2 / 1500000); print (j < 1 ? 1 : j > max ? max : j)}' /proc/meminfo)
+      gorun go build -C "$src" -p "$jobs" -buildvcs=false -o "$tmp/gobin/$cmd" .
+      rm -rf "$src"
+    fi
     [ "$(sha256sum < "$tmp/gobin/$cmd" | cut -d' ' -f1)" = "$want" ] || die "$cmd does not match its reviewed checksum"
     install -m 755 "$tmp/gobin/$cmd" "$base/bin/$cmd"
   done < go.tsv
-  printf 'whois\t%s\n' "$(dpkg-query -W -f '${Version}' whois 2>/dev/null || echo -)" >> "$tmp/installed.tsv"
+  printf '%s\t%s\n' whois "$(dpkg-query -W -f '${Version}' whois 2>/dev/null || echo -)" \
+    repo-clone "$(git --version | cut -d' ' -f3)" >> "$tmp/installed.tsv"
 
   install -m 755 files/osint-run "$base/osint-run"
   install -m 644 wrap.tsv "$tmp/installed.tsv" "$base/"
@@ -190,7 +214,9 @@ step "Closing these programs when the network mode changes"
 install -d -m 755 /etc/lumen
 touch /etc/lumen/close-on-switch
 # Tools that never use the network keep running, so evidence is not cut off halfway.
-{ awk -F'\t' '!/^#/ && NF && $3 != "offline" {print $1}' wrap.tsv; echo librewolf; } | while read -r n; do
+{ awk -F'\t' '!/^#/ && NF && $3 != "offline" {print $1}' wrap.tsv
+  # repo-clone runs as git; these are the parts of git that use the network.
+  printf '%s\n' git-remote-http git-remote-https librewolf; } | while read -r n; do
   grep -qxF -- "$n" /etc/lumen/close-on-switch || echo "$n" >> /etc/lumen/close-on-switch
 done
 

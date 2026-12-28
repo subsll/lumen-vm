@@ -5,7 +5,7 @@
 Scripts that turn a fresh Debian 13 virtual machine into a disposable machine for OSINT investigations.
 
 - **Network lock:** the VM reaches the internet only through ProtonVPN or Tor. If the connection drops, nothing leaves the VM.
-- **Tools:** 21 command-line OSINT tools at pinned versions with a menu to start them, and LibreWolf with five add-ons.
+- **Tools:** 24 command-line OSINT tools at pinned versions with a menu to start them, and LibreWolf with seven add-ons.
 - **Clones:** build one base VM, then clone it for each investigation and delete the clone afterwards.
 
 It is made for [UTM](https://mac.getutm.app/) on a Mac with an M-series chip.
@@ -110,7 +110,7 @@ Stay in ProtonVPN mode. Become root with `su -`, including the dash, then run:
 bash /root/lumen-vm/lumen-osint/install.sh
 ```
 
-This takes roughly 10 minutes plus downloads, and needs 10 GB of free disk space. It installs the Xfce desktop, or skips that if you already have GNOME. If the install is interrupted, run the same command again: it keeps what is already there and repairs the rest.
+This takes roughly 15 minutes plus downloads, and needs 10 GB of free disk space. It installs the Xfce desktop, or skips that if you already have GNOME. If the install is interrupted, run the same command again: it keeps what is already there and repairs the rest.
 
 When it is done, type `exit`. With Xfce, run `startx` as `user` to open the desktop. Then run `lumen tools` for a menu of everything that was installed.
 
@@ -192,6 +192,7 @@ The menu in `lumen tools` uses these categories:
 | Email and Google accounts | [envelode](https://github.com/subsll/envelode), ghunt, user-scanner |
 | Social media | instaloader (Instagram), twscrape (X) |
 | Domains and websites | [subsoil](https://github.com/subsll/subsoil), subfinder, amass, dnsx, httpx, dnstwist, theHarvester, whois, shodan |
+| Code repositories | trufflehog, gitrob, gitleaks, and repo-clone to download a repository |
 | Web archives | gau, waymore |
 | Video and image downloads | yt-dlp, gallery-dl |
 | Files and metadata | exiftool, mat2, mediainfo, [metacairn](https://github.com/subsll/metacairn), tesseract, pdfinfo, pdftotext |
@@ -200,7 +201,11 @@ The menu in `lumen tools` uses these categories:
 
 amass, dnsx and theHarvester work only in ProtonVPN mode. They need direct DNS and would wrongly report "nothing found" through Tor, so they refuse to start there. For the same reason, subsoil runs only with `--passive` and envelode only with `--no-dns` in Tor mode.
 
-**LibreWolf add-ons:** uBlock Origin, Multi-Account Containers, SingleFile, Search by Image and FoxyRecon.
+trufflehog never logs in with the keys it finds, unless you add `--verify`. gitrob needs a GitHub or GitLab token, which links the search to that account.
+
+**LibreWolf add-ons:** uBlock Origin, Multi-Account Containers, SingleFile, Search by Image, FoxyRecon, [HackBar V2](https://addons.mozilla.org/firefox/addon/hackbar-free/) and [xIFr](https://addons.mozilla.org/firefox/addon/xifr/) (EXIF viewer).
+
+HackBar opens in the developer tools (F12). It is made to attack websites, so use it only on sites you have permission to test. xIFr works from the right-click menu of an image.
 
 Use these tools only where you are allowed to, and follow the law and the terms of the sites you search.
 
@@ -213,6 +218,8 @@ lumen update
 ```
 
 It asks for the root password, downloads the newest [release](https://github.com/subsll/lumen-vm/releases) and shows every changed line compared with what you have. Nothing is installed until you type `yes`. Use `lumen update --diff` to only look. If the network lock changed, restart the VM and run the leak tests on a clone again. Then seal the base VM.
+
+`lumen tools` tells you when a newer release is out, with a link to it. It asks GitHub at most once a day, only in ProtonVPN mode and only in the VM where Lumen was installed. Clones never ask: UTM gives them a new machine ID, so they no longer match. To turn it off in the base VM too, run `echo off > /etc/lumen/base-vm` as root and restart.
 
 The diff shows new version numbers and checksums of the tools, not the tools' own code. For Go tools it also prints links to their code changes on GitHub.
 

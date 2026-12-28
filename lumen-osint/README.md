@@ -1,6 +1,6 @@
 # Lumen OSINT tools and LibreWolf
 
-Installs 21 command-line tools with a menu (`lumen tools`), LibreWolf with five add-ons, and a small Xfce desktop on the phase 1 base image.
+Installs 24 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
 Python tools each get their own virtual environment in `/opt/lumen-osint/venv`; no Docker.
 
 ## Install
@@ -17,9 +17,17 @@ Follow the steps in the [main README](../README.md). This part is step 5.
 - goes through Tor by itself in Tor mode, on a separate Tor port per group of tools;
 - is closed when you change mode.
 
-`stratum` and `metacairn` never use the network. They work in every mode and are not closed when you switch.
+`stratum`, `metacairn` and `gitleaks` never use the network. They work in every mode and are not closed when you switch.
 
 In Tor mode `subsoil` runs only with `--passive` and `envelode` only with `--no-dns`, because the rest of what they do needs direct DNS.
+
+For code repositories, `trufflehog` and `gitrob` search online, and `repo-clone` (Git) downloads a repository for `gitleaks` to scan. Three things differ from the tools' own behaviour:
+
+- `trufflehog` normally tests each key it finds by logging in with it, which can warn the owner and may be illegal. Here it only does that if you add `--verify`.
+- `gitleaks` ignores a `.gitleaks.toml` in the scanned folder, because the owner could use it to hide leaks. It still obeys a `.gitleaksignore` file there.
+- `gitrob` keeps the repositories it scans in memory instead of on disk, because its old Git library has a known hole when writing files.
+
+`gitrob` needs a GitHub or GitLab token, which links the search to that account. Its results page works only inside the VM.
 
 `amass`, `dnsx` and `theHarvester` need direct DNS. Through Tor they would wrongly report "nothing found", so they refuse to run there.
 
@@ -29,6 +37,8 @@ In Tor mode `subsoil` runs only with `--passive` and `envelode` only with `--no-
 
 Nothing updates itself; the tools' own update checks are off where they can be switched off. (Sherlock, GHunt and Waymore still ask GitHub for the newest version number when run.) `lumen update` fetches the newest release of [lumen-vm](https://github.com/subsll/lumen-vm), shows what changed and installs it only after you type `yes`. `lumen update --diff` only shows the changes. It asks for the root password and needs ProtonVPN mode. The last installed version is kept in `/usr/local/share/lumen` for the comparison.
 
+`lumen tools` tells you when a newer release is out, with a link to it. It asks GitHub at most once a day, only in ProtonVPN mode and only in the VM where Lumen was installed. Clones never ask: UTM gives them a new machine ID, so they no longer match. To turn it off in the base VM too, run `echo off > /etc/lumen/base-vm` as root and restart.
+
 LibreWolf and Debian packages are not part of a release. Running `install.sh --update` as root takes their newest versions.
 
 These files hold the versions. Change them to make a new release:
@@ -36,12 +46,14 @@ These files hold the versions. Change them to make a new release:
 | File | Pins |
 | --- | --- |
 | `locks/*.txt` | every Python library, by checksum |
-| `go.tsv` | Go tools, by version and checksum of the finished program |
+| `go.tsv` | Go tools, by version or Git commit, and checksum of the finished program |
 | `menu.tsv` | nothing; it holds the menu's categories and commands |
 | `addons.tsv` | browser add-ons, by version and checksum |
 | `install.sh` | theHarvester, by Git commit |
 
 LibreWolf and Debian packages are not pinned here. They are signed, and take the newest version when you install them.
+
+`gitrob` comes from the [GitLab Red Team's version](https://gitlab.com/gitlab-com/gl-security/security-operations/redteam/redteam-public/tools/gitrob), because the [original](https://github.com/michenriksen/gitrob) is archived. That version has not changed since 2022 either.
 
 `envelode` and `stratum` are pinned to a commit newer than their latest release, because `envelode check` and `stratum compare` are not in a release yet.
 
@@ -52,6 +64,8 @@ LibreWolf and Debian packages are not pinned here. They are signed, and take the
 - Every command in locked, ProtonVPN and simulated Tor mode. In Tor mode their connections went to the Tor port with the site name unresolved.
 - The menu in a terminal, in all three modes.
 - `lumen update` with test releases: approved, declined, failed, damaged, older and nothing new. Downloading a real release from GitHub has not been tried yet.
-- LibreWolf in both modes on Intel: all five add-ons active, Tor proxy in use. On arm64 it was installed and started only to show its version.
+- The update notice with a stand-in for GitHub, in all three modes and in a simulated clone. Not yet in UTM.
+- `gitrob`, `gitleaks`, `trufflehog` and `repo-clone` on a public test repository in simulated Tor mode. GitHub's account search was replaced by a stand-in, so a search with a real token has not been tried.
+- LibreWolf in both modes on Intel: all seven add-ons active, Tor proxy in use. On arm64 it was installed and started only to show its version.
 
 Not tested yet: a real UTM VM, the Xfce desktop on screen, the real Tor and ProtonVPN networks, and searches that need a login or API key.

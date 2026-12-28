@@ -13,6 +13,8 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
+import time
 
 BASE = "/opt/lumen-osint"
 MODE_FILE = "/run/lumen/mode"
@@ -21,6 +23,12 @@ HELP = "Show all options"
 FIELD = re.compile(r"\{([^}]+)\}")
 WIDTH = ["offline", "both", "vpn"]   # from "always works" to "ProtonVPN only"
 NETWORK = {"vpn": "ProtonVPN", "tor": "Tor"}
+RELEASES = "https://github.com/subsll/lumen-vm/releases"
+VERSION_FILE = "/usr/local/share/lumen/version"
+BASE_VM = "/run/lumen-base"          # made at boot by lumen-base, and never in a clone
+SEEN = os.path.expanduser("~/.cache/lumen/release")   # line 1: time of the last check, line 2: newest release
+DAY = 24 * 3600
+TAG = re.compile(r"v?(\d{1,6}(?:\.\d{1,6}){0,3})")
 
 
 def rows(name):
@@ -77,6 +85,72 @@ def blocked(modes):
     return ""
 
 
+def number(tag):
+    m = TAG.fullmatch(tag)
+    return [int(n) for n in m[1].split(".")] if m else None
+
+
+def first_lines(path):
+    """The first two lines of a file, empty where missing."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return (f.read(200).splitlines() + ["", ""])[:2]
+    except OSError:
+        return ["", ""]
+
+
+class Checker:
+    """Asks GitHub for the newest release at most once a day, without holding up the menu."""
+
+    def __init__(self):
+        self.curl = None
+        self.closed = False
+        threading.Thread(target=self.check, daemon=True).start()
+
+    def check(self):
+        last, tag = first_lines(SEEN)
+        age = time.time() - int(last) if last.isdecimal() else DAY
+        # A time in the future means that the clock was wrong, so check again.
+        if not os.path.exists(BASE_VM) or mode() != "vpn" or 0 <= age < DAY:
+            return
+        try:
+            self.save(tag)       # before asking, so that a failure also waits a day
+            self.curl = subprocess.Popen(
+                ["curl", "-q", "-s", "--noproxy", "*", "--proto", "=https", "--max-time", "20",
+                 "-o", "/dev/null", "-w", "%{redirect_url}", RELEASES + "/latest"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            if self.closed:
+                self.curl.kill()
+            found = self.curl.communicate()[0].strip().removeprefix(RELEASES + "/tag/")
+            if number(found):
+                self.save(found)
+        except (OSError, ValueError):
+            pass                 # no notice is better than an error in the menu
+
+    def save(self, tag):
+        os.makedirs(os.path.dirname(SEEN), mode=0o700, exist_ok=True)
+        with open(SEEN + ".new", "w", encoding="utf-8") as f:
+            f.write(f"{int(time.time())}\n{tag}\n")
+        os.replace(SEEN + ".new", SEEN)
+
+    def close(self):
+        self.closed = True
+        if self.curl:
+            self.curl.kill()
+
+
+def notice():
+    """Two lines about a newer release, or none."""
+    if not os.path.exists(BASE_VM):
+        return []
+    new, have = first_lines(SEEN)[1], first_lines(VERSION_FILE)[0]
+    if not number(new) or (number(have) and number(new) <= number(have)):
+        return []
+    text = (f"Lumen {new} is available (you have {have}). To install it, run: lumen update" if number(have)
+            else f"The newest release is Lumen {new}. To compare it with yours, run: lumen update")
+    return [text, f"{RELEASES}/tag/{new}"]
+
+
 def tool_note(entry):
     """Why none of a tool's actions can run now, or an empty string."""
     notes = [blocked(modes) for _, _, modes in entry["actions"]]
@@ -106,14 +180,18 @@ def choose(screen, title, items, start=0):
 
         put(0, f" LUMEN TOOLS   {header()}", curses.A_BOLD)
         put(1, f" Folder for downloads and reports: {os.getcwd()}")
-        put(3, f" {title}", curses.A_BOLD)
-        room = max(1, height - 7)
+        news = notice()
+        for y, text in enumerate(news, 2):
+            put(y, f" {text}", curses.A_BOLD)
+        head = 3 + len(news)     # line of the title
+        put(head, f" {title}", curses.A_BOLD)
+        room = max(1, height - head - 4)
         top = max(min(top, pos), pos - room + 1)
         for line, i in enumerate(range(top, min(len(items), top + room))):
             name, text, note = items[i]
             note = f"  [{note}]" if note else ""
             attr = curses.A_REVERSE if i == pos else curses.A_DIM if note else 0
-            put(5 + line, f" {i + 1:>2}  {name:<{width}}{text}{note} ", attr)
+            put(head + 2 + line, f" {i + 1:>2}  {name:<{width}}{text}{note} ", attr)
         put(height - 1, " Up/Down or number: move   Enter: open   Left or Esc: back   q: quit")
         screen.refresh()
 
@@ -324,6 +402,7 @@ def main():
         print("lumen tools: run this as your normal user, not as root.", file=sys.stderr)
         return 1
     os.environ.setdefault("ESCDELAY", "50")
+    checker = Checker()
     try:
         curses.wrapper(browse, menu)
     except KeyboardInterrupt:
@@ -331,6 +410,8 @@ def main():
     except curses.error as e:
         print(f"lumen tools: this terminal cannot show the menu ({e}).", file=sys.stderr)
         return 1
+    finally:
+        checker.close()
     return 0
 
 

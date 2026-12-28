@@ -1,0 +1,4 @@
+# Defaults for a new or wiped home folder, so the Lumen icons are there at the first login.
+[org.gnome.shell]
+enabled-extensions=['lumen-status@lumen', 'lumen-traces@lumen']
+welcome-dialog-last-shown-version='48'

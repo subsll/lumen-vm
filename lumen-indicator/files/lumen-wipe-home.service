@@ -1,0 +1,10 @@
+[Unit]
+Description=Lumen: wipe the investigator's home folder
+
+[Service]
+Type=oneshot
+Environment=LUMEN_WIPE_SERVICE=1
+ExecStart=/usr/local/sbin/lumen-wipe home
+# Back to the login screen, also when the wipe failed.
+ExecStopPost=/usr/bin/systemctl start --no-block display-manager.service
+TimeoutStartSec=900

@@ -18,7 +18,7 @@ It is made for [UTM](https://mac.getutm.app/) on a Mac with an M-series chip.
 | --- | --- | --- |
 | [`lumen-phase1/`](lumen-phase1/) | The network lock, the `lumen` command and the leak tests | Yes, install first |
 | [`lumen-osint/`](lumen-osint/) | OSINT tools, LibreWolf and a small Xfce desktop | Yes, install second |
-| [`lumen-indicator/`](lumen-indicator/) | VPN/Tor icon and switch in the top bar | Optional, GNOME only |
+| [`lumen-indicator/`](lumen-indicator/) | Top bar icons: the VPN/Tor switch, and Traces to wipe the browsers or the user folder | Optional, GNOME only |
 | [`lumen-app/`](lumen-app/) | The [Lumen](https://github.com/subsll/Lumen) app for cases, encrypted evidence and page captures | Optional |
 
 ## Before you start
@@ -35,7 +35,7 @@ Choose a desktop now, because it changes steps 2 and 5:
 | --- | --- | --- |
 | Installed by | the toolkit, in step 5 | the Debian installer, in step 2 |
 | Extra software | little | much more |
-| VPN/Tor icon in the top bar | no | yes |
+| Lumen icons in the top bar | no | yes |
 
 ## 1. Create the VM
 
@@ -119,7 +119,7 @@ Don't open LibreWolf in this base VM. Its profile would be copied into every clo
 
 ## 6. Optional extras
 
-### The top bar icon (GNOME only)
+### The top bar icons (GNOME only)
 
 As root (`su -`):
 
@@ -128,6 +128,8 @@ bash /root/lumen-vm/lumen-indicator/install.sh
 ```
 
 Log out and back in. The icon next to the sound icon shows the network state, and its menu switches between ProtonVPN and Tor.
+
+The **Traces** menu beside it has two actions. **Wipe browsers** deletes everything LibreWolf stored. **Wipe user folder** deletes everything in the home folder, including reports, stratum cases and exported cases, and returns you to the login screen. Neither can be undone, and neither replaces deleting the clone after a case. See the [icons README](lumen-indicator/README.md#traces).
 
 ![The top bar icon with its menu open, showing that Tor is on](docs/top-bar.png)
 
@@ -274,6 +276,7 @@ LibreWolf and Debian packages are not part of a release. To take their newest ve
 - **In UTM on an M-series Mac, with Debian 13 and GNOME:** the network lock, the toolkit and the top bar icon install, the tool menu opens, and the VM connects through ProtonVPN.
 - **In simulated setups:** the network lock, mode switching, dropped connections and leak tests, with a simulated ProtonVPN server and a private Tor network.
 - **In Debian 13 containers:** the full toolkit install on Intel, running it again, repairing damaged tools, the tool menu in all three modes, and `lumen update` with test releases. The command-line tools and LibreWolf were also installed on emulated arm64.
+- **The Traces menu:** both wipes, in an emulated Debian 13 VM with GNOME on Intel. Not yet in UTM.
 - **The Lumen app:** installed in a Debian 13 container and started in an emulated Debian 13 VM, both on Intel, with stand-ins for ProtonVPN and Tor.
 
 **Not confirmed yet:** installing a real release with `lumen update`, the Lumen app in UTM, the leak tests in UTM with the real ProtonVPN and Tor networks, switching to the real Tor network, searches that need a login or API key, the Xfce desktop on screen, and these steps from start to finish on one new VM.

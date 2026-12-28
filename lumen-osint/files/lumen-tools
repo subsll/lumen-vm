@@ -19,6 +19,7 @@ import time
 BASE = "/opt/lumen-osint"
 MODE_FILE = "/run/lumen/mode"
 OTHER = "Other tools"
+NOTICE = "!"                         # menu.tsv: shown before a website of that category opens
 HELP = "Show all options"
 FIELD = re.compile(r"\{([^}]+)\}")
 WIDTH = ["offline", "both", "vpn"]   # from "always works" to "ProtonVPN only"
@@ -43,26 +44,35 @@ def rows(name):
 
 def load():
     """Return {category: {tool: entry}}, holding only what is installed."""
-    menu, seen = {}, set()
-    for category, tool, about, modes, action, command in rows("menu.tsv"):
-        seen.add(tool)
-        if not shutil.which(tool):
+    menu, seen, notices = {}, set(), {}
+    for row in rows("menu.tsv"):
+        if row[1] == NOTICE:
+            notices.setdefault(row[0], []).append(row[2])
+            continue
+        category, tool, about, modes, action, command = row
+        program = command.split()[0]     # a website is a "tool" that LibreWolf opens
+        seen.add(program)
+        if not shutil.which(program):
             continue
         entry = menu.setdefault(category, {}).setdefault(
-            tool, {"about": about, "actions": []})
+            tool, {"about": about, "actions": [], "notices": notices.get(category, [])})
         entry["actions"].append((action, command, modes))
     # A tool that was installed later still shows up, without ready-made actions.
     for row in rows("wrap.tsv"):
         if row[0] not in seen and shutil.which(row[0]):
             modes = {"no": "vpn", "offline": "offline"}.get(row[2], "both")
-            menu.setdefault(OTHER, {})[row[0]] = {"about": "", "actions": [(HELP, row[0] + " --help", modes)]}
+            menu.setdefault(OTHER, {})[row[0]] = {"about": "", "notices": [], "actions": [(HELP, row[0] + " --help", modes)]}
     for tools in menu.values():
         for tool, entry in tools.items():
-            if tool != "librewolf":
+            if not all(is_browser(a[1]) for a in entry["actions"]):
                 # osint-run checks what was typed, so allow whatever the tool can do at most.
                 widest = min((a[2] for a in entry["actions"]), key=WIDTH.index)
                 entry["actions"].append(("Type your own options", None, widest))
     return menu
+
+
+def is_browser(command):
+    return command.split()[0] == "librewolf"
 
 
 def mode():
@@ -313,6 +323,10 @@ def launch(tool, entry, action, command, modes):
             if FIELD.search(command):
                 print("Leave empty to go back.")
             job = build(command)
+            if is_browser(command) and entry["notices"]:
+                print("\n".join(entry["notices"]) + "\n")
+                if input("Press Enter to open it, or type n to go back: ").strip():
+                    return
     except (EOFError, KeyboardInterrupt):
         return
     if job is None:
@@ -321,7 +335,7 @@ def launch(tool, entry, action, command, modes):
     why = blocked(modes)   # the mode may have changed since the menu was drawn
     if why:
         print(f"\n{tool} cannot run now: {why}.")
-    elif tool == "librewolf":
+    elif words[0] == "librewolf":
         if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
             print("LibreWolf needs the desktop. Open a terminal there and try again.")
         else:

@@ -1,0 +1,167 @@
+#!/opt/lumen-osint/venv/ciphey/bin/python -I
+"""recognize: says what an unknown text is (hash, encoding, simple cipher, XOR) and decodes it if it can.
+
+Uses Ciphey, and Name-That-Hash for hashes that Ciphey does not know. Works without the network
+and keeps no copy of the text.
+"""
+import argparse
+import json
+import resource
+import subprocess
+import sys
+
+import ciphey
+
+NTH = "/opt/lumen-osint/venv/name-that-hash/bin/name-that-hash"
+SECONDS = 15                # how long decoding may take
+MAX_TEXT = 100_000          # characters to decode as one text
+MAX_LOG = 5_000_000         # characters to search for encoded parts
+MEMORY = 3_000_000_000      # a search that finds nothing keeps growing
+SHORT = 40                  # XOR guesses on fewer bytes than this are often wrong
+
+
+def clean(text):
+    """Decoded text can come from anyone, so it must not control the terminal."""
+    return "".join(c if c.isprintable() or c in "\n\t" else "\N{REPLACEMENT CHARACTER}" for c in text)
+
+
+def indent(text):
+    return "  " + clean(text).replace("\n", "\n  ")
+
+
+def ask():
+    try:
+        import readline     # without it, a terminal cuts a pasted line at 4096 characters
+        readline.set_auto_history(False)
+    except ImportError:
+        pass
+    print("Paste the text, then press Enter twice.")
+    found = []
+    try:
+        while True:
+            line = input()
+            if line.strip():
+                found.append(line)
+            elif found:
+                break
+            else:
+                return ""
+    except EOFError:
+        pass
+    return "\n".join(found)
+
+
+def load(path, limit):
+    try:
+        with open(path, "rb") as f:
+            data = f.read(limit + 1)
+    except OSError as e:
+        sys.exit(f"recognize: cannot read {path}: {e.strerror}")
+    if len(data) > limit:
+        sys.exit(f"recognize: {path} is too large (at most {limit:,} bytes)")
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        return data.decode("latin-1")       # one character for each byte, as Ciphey expects
+
+
+def more_hashes(text):
+    """What Name-That-Hash makes of one line."""
+    if len(text) > 2000 or not text.isprintable() or " " in text:
+        return []
+    run = subprocess.run([NTH, "--greppable", "--text=" + text], stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True)
+    try:
+        return [h["name"] for h in json.loads(run.stdout).get(text, [])][:4]
+    except ValueError:
+        return []
+
+
+def likely(confidence):
+    return "very likely" if confidence >= 0.9 else "likely" if confidence >= 0.7 else "possible"
+
+
+def recognize(text):
+    guesses = ciphey.identify(text)["guesses"]
+    good = [g for g in guesses if g["confidence"] >= 0.5]
+    lines = [f"{g['name']}  ({likely(g['confidence'])})" for g in good]
+    if not good:
+        lines = [f"{name}  (possible)" for name in more_hashes(text)]
+    if not lines:
+        lines = [f"{g['name']}  (possible, but it holds binary data)" for g in guesses if g["kind"] == "encoding"][:2]
+    print("\nWhat it looks like:")
+    for line in lines:
+        print("  " + clean(line))
+    if not lines:
+        print("  Not recognized. It can be random, encrypted, or a format these tools do not know.")
+    if sum(g["kind"] == "hash" and g["confidence"] < 0.9 for g in good) > 1:
+        print("  These hashes have the same length and form. Where the text came from tells which one it is.")
+
+    print("\nDecoding...", flush=True)
+    answer = ciphey.decode(text, timeout_secs=SECONDS)
+    if answer["status"] != "decoded":
+        print("  No readable text found.")
+        return 0
+    if not answer["path"]:
+        print("  Nothing to decode: this is already readable text or a known format.")
+        return 0
+    print(indent(answer["plaintext"]))
+    print(f"\n{how(answer)}")
+    if any("XOR" in s["decoder"] for s in answer["path"]) and len(answer["plaintext"]) < SHORT:
+        print("The text is short, so this XOR result can be a coincidence. Check that it makes sense.")
+    return 0
+
+
+def how(answer):
+    steps = answer["path"]
+    if steps[-1]["decoder"] == "Hash":
+        return f"This is the {clean(steps[-1]['key'])} hash of a well-known word. A hash of anything else cannot be read back."
+    return "How: " + ", then ".join(clean(s["decoder"] + (f" (key: {s['key']})" if s["key"] else "")) for s in steps)
+
+
+def search(text):
+    spans = ciphey.extract(text, max_spans=100, timeout_secs=SECONDS)["spans"]
+    if not spans:
+        print("No encoded parts found.")
+        return 0
+    for s in spans:
+        line = text.count("\n", 0, s["start"]) + 1
+        shown = s["text"] if len(s["text"]) <= 100 else s["text"][:100] + "..."
+        print(f"\nLine {line}: {clean(shown)}")
+        answer = s["decoded"] or {}
+        if answer.get("status") == "decoded" and answer["path"]:
+            print(indent(answer["plaintext"]) + f"\n  {how(answer)}")
+        else:
+            print(f"  Looks like {clean(s['kind'])}, but no readable text found.")
+    if len(spans) == 100:
+        print("\nOnly the first 100 parts are shown.")
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(prog="recognize", description="Says what an unknown text is, such as a hash, "
+                                "base64 or XOR, and decodes it if it can. Works without the network.",
+                                epilog="In a terminal, start it without a text and paste the text when it asks. "
+                                "Then the shell does not change it and does not keep it in its history.")
+    p.add_argument("text", nargs="?", help="the text, in single quotes")
+    p.add_argument("-f", "--file", help="read the text from this file")
+    p.add_argument("-s", "--search", metavar="FILE", help="find and decode the encoded parts of a longer text, such as a log")
+    a = p.parse_args()
+    if sum(x is not None for x in (a.text, a.file, a.search)) > 1:
+        p.error("give one text or one file")
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if a.search is not None:
+        return search(load(a.search, MAX_LOG))
+    text = a.text if a.text is not None else load(a.file, MAX_TEXT) if a.file is not None else ask()
+    text = text.strip("\r\n")
+    if not text.strip():
+        return 0
+    return recognize(text)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

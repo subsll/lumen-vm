@@ -1,6 +1,6 @@
 # Lumen OSINT tools and LibreWolf
 
-Installs 24 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
+Installs 25 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
 Python tools each get their own virtual environment in `/opt/lumen-osint/venv`; no Docker.
 
 ## Install
@@ -17,7 +17,7 @@ Follow the steps in the [main README](../README.md). This part is step 5.
 - goes through Tor by itself in Tor mode, on a separate Tor port per group of tools;
 - is closed when you change mode.
 
-`stratum`, `metacairn` and `gitleaks` never use the network. They work in every mode and are not closed when you switch.
+`stratum`, `metacairn`, `gitleaks` and `recognize` never use the network. They work in every mode and are not closed when you switch.
 
 In Tor mode `subsoil` runs only with `--passive` and `envelode` only with `--no-dns`, because the rest of what they do needs direct DNS.
 
@@ -30,6 +30,15 @@ For code repositories, `trufflehog` and `gitrob` search online, and `repo-clone`
 `gitrob` needs a GitHub or GitLab token, which links the search to that account. Its results page works only inside the VM.
 
 `amass`, `dnsx` and `theHarvester` need direct DNS. Through Tor they would wrongly report "nothing found", so they refuse to run there.
+
+`recognize` says what an unknown text is, such as a hash, base64 or XOR, and decodes it if it can. Start it without a text and paste the text when it asks. `recognize --search=FILE` decodes the encoded parts of a log or email. Its limits:
+
+- Many hashes look alike. 32 hexadecimal characters can be MD5, MD4 or NTLM, so it lists them all.
+- A hash cannot be decoded. It only recognizes hashes of well-known words, such as `password`.
+- It finds XOR when the result is readable text and the key is short compared with the text. It misses XOR on numbers, programs and images.
+- Properly encrypted data looks random, and it says so.
+
+The menu categories "Image search" and "AI detection" open websites in LibreWolf, after a warning that the website receives what you upload. In Tor mode they can ask for a captcha or refuse to work. AI detectors are often wrong, both ways: use them as a hint, never as proof. "Look for AI labels in a file" reads the file inside the VM and uploads nothing, but labels are easily removed or faked, so finding none proves nothing.
 
 `librewolf` opens a separate profile per mode: dark theme in Tor mode, light in ProtonVPN mode. Only the add-ons in this package can be installed.
 
@@ -47,7 +56,7 @@ These files hold the versions. Change them to make a new release:
 | --- | --- |
 | `locks/*.txt` | every Python library, by checksum |
 | `go.tsv` | Go tools, by version or Git commit, and checksum of the finished program |
-| `menu.tsv` | nothing; it holds the menu's categories and commands |
+| `menu.tsv` | nothing; it holds the menu's categories, commands and websites |
 | `addons.tsv` | browser add-ons, by version and checksum |
 | `install.sh` | theHarvester, by Git commit |
 
@@ -63,6 +72,8 @@ LibreWolf and Debian packages are not pinned here. They are signed, and take the
 - Running the installer again: nothing is reinstalled when all is present, and a damaged tool is repaired.
 - Every command in locked, ProtonVPN and simulated Tor mode. In Tor mode their connections went to the Tor port with the site name unresolved.
 - The menu in a terminal, in all three modes.
+- `recognize` with samples: hashes, encodings, XOR with short and longer keys, random data, files and logs. Also installed and run on emulated arm64.
+- Opening the image search and AI websites from the menu, with a stand-in for LibreWolf. The websites themselves were not tested, and not over Tor.
 - `lumen update` with test releases: approved, declined, failed, damaged, older and nothing new. Downloading a real release from GitHub has not been tried yet.
 - The update notice with a stand-in for GitHub, in all three modes and in a simulated clone. Not yet in UTM.
 - `gitrob`, `gitleaks`, `trufflehog` and `repo-clone` on a public test repository in simulated Tor mode. GitHub's account search was replaced by a stand-in, so a search with a real token has not been tried.

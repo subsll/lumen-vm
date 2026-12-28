@@ -214,6 +214,9 @@ The menu in `lumen tools` uses these categories:
 | Web archives | gau, waymore |
 | Video and image downloads | yt-dlp, gallery-dl |
 | Files and metadata | exiftool, mat2, mediainfo, [metacairn](https://github.com/subsll/metacairn), tesseract, pdfinfo, pdftotext |
+| Image search | Websites: TinEye, Google Lens, Yandex Images, Bing Visual Search |
+| AI detection | exiftool (reads AI labels without uploading), and the websites Content Credentials, SynthID Detector, Hive, Sightengine, AI or Not |
+| Hashes and encodings | recognize, built on [Ciphey](https://github.com/bee-san/Ciphey) and [Name-That-Hash](https://github.com/bee-san/Name-That-Hash) |
 | Cases and evidence | [stratum](https://github.com/subsll/stratum), and [Lumen](https://github.com/subsll/Lumen) if you installed `lumen-app` |
 | Browser | librewolf |
 

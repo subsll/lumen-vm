@@ -1,5 +1,6 @@
 # category	command	description	network	action	command line
 # network: both | vpn (refuses Tor) | offline. {field} is asked for; _ in it is shown as a space.
+# ! as the command: a notice, shown before a website of that category opens. It must come before the websites.
 # {file...}, {folder...} and {file_or_folder...} must exist, {secret_...} is not shown while typing.
 People and usernames	sherlock	Finds a username on hundreds of sites	both	Search a username	sherlock --print-found {username}
 People and usernames	sherlock	Finds a username on hundreds of sites	both	Search a username and save as CSV	sherlock --print-found --csv {username}
@@ -101,6 +102,26 @@ Files and metadata	metacairn	Writes metadata into images, PDFs and Office files	
 Files and metadata	tesseract	Reads the text in an image	offline	Show the text in an image (English)	tesseract {file} stdout
 Files and metadata	pdfinfo	Shows the details of a PDF	offline	Show the details of a PDF	pdfinfo {file}
 Files and metadata	pdftotext	Takes the text out of a PDF	offline	Show the text of a PDF	pdftotext -layout {file} -
+Image search	!	The website receives the image you upload, and may keep it. Do not upload an image that must stay inside the case.
+Image search	!	In Tor mode it may ask for a captcha or refuse to work.
+Image search	!	For an image that is already online: right-click it in LibreWolf and use the Search by Image add-on.
+Image search	TinEye	Finds copies of the same image, also the oldest one	both	Open the website	librewolf https://tineye.com/
+Image search	Google-Lens	Finds the image, places and objects (camera icon in the search box)	both	Open the website	librewolf https://www.google.com/imghp
+Image search	Yandex-Images	Finds copies and similar images; a Russian service (camera icon)	both	Open the website	librewolf https://yandex.com/images/
+Image search	Bing-Visual-Search	Names objects and finds similar images	both	Open the website	librewolf https://www.microsoft.com/en-us/bing/visual-search
+AI detection	!	Detectors are often wrong, both ways. Use the result as a hint, never as proof.
+AI detection	!	The website receives the file you upload, and may keep it. Do not upload a file that must stay inside the case.
+AI detection	!	In Tor mode it may ask for a captcha or refuse to work.
+AI detection	exiftool	Shows labels that AI programs leave in a file, without uploading it	offline	Look for AI labels in a file (none found proves nothing)	exiftool -a -G1 -s -DigitalSourceType -ActionsDigitalSourceType -ActionsSoftwareAgentName -Claim_Generator_InfoName -Claim_generator -PNG:Parameters -PNG:Prompt -PNG:Workflow -Software -CreatorTool -Credit {file}
+AI detection	Content-Credentials	Reads the signed origin label (C2PA) of a photo or video	both	Open the website	librewolf https://verify.contentauthenticity.org/
+AI detection	SynthID-Detector	Google: finds the hidden watermark of Google, OpenAI and others	both	Open the website	librewolf https://synthid.com/
+AI detection	Hive	Estimates if an image, video or sound was made by AI	both	Open the website	librewolf https://hivemoderation.com/ai-generated-content-detection
+AI detection	Sightengine	Estimates if an image was made by AI	both	Open the website	librewolf https://sightengine.com/detect-ai-generated-images
+AI detection	AI-or-Not	Estimates if an image was made by AI	both	Open the website	librewolf https://www.aiornot.com/ai-image-detector
+Hashes and encodings	recognize	Names an unknown hash, base64, XOR and more, and decodes it	offline	Recognize a text you paste	recognize
+Hashes and encodings	recognize	Names an unknown hash, base64, XOR and more, and decodes it	offline	Recognize the text in a file	recognize --file={file}
+Hashes and encodings	recognize	Names an unknown hash, base64, XOR and more, and decodes it	offline	Find and decode the encoded parts of a log or email	recognize --search={file}
+Hashes and encodings	recognize	Names an unknown hash, base64, XOR and more, and decodes it	offline	Show all options	recognize --help
 Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Start a new case	stratum init {case_name} --examiner {your_name_for_the_custody_log}
 Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	List your cases	stratum workspaces
 Cases and evidence	stratum	Keeps case evidence and its chain of custody	offline	Add a file or folder as evidence	stratum add -w {folder_of_the_case} {file_or_folder_to_add}

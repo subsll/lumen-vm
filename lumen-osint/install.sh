@@ -184,9 +184,12 @@ if [ "$tools" = 1 ]; then
     install -m 755 "$tmp/gobin/$cmd" "$base/bin/$cmd"
   done < go.tsv
   printf '%s\t%s\n' whois "$(dpkg-query -W -f '${Version}' whois 2>/dev/null || echo -)" \
-    repo-clone "$(git --version | cut -d' ' -f3)" >> "$tmp/installed.tsv"
+    repo-clone "$(git --version | cut -d' ' -f3)" \
+    recognize "$(awk '$1=="ciphey" {print $2}' "$tmp/installed.tsv")" >> "$tmp/installed.tsv.new"
+  cat "$tmp/installed.tsv.new" >> "$tmp/installed.tsv"
 
   install -m 755 files/osint-run "$base/osint-run"
+  install -m 755 files/recognize "$base/bin/recognize"
   install -m 644 wrap.tsv "$tmp/installed.tsv" "$base/"
   install -m 755 files/osint-tools /usr/local/bin/osint-tools
   while IFS=$'\t' read -r cmd _; do

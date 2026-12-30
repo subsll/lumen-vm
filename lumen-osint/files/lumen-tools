@@ -8,6 +8,7 @@ import curses
 import getpass
 import os
 import re
+import readline  # noqa: F401  (gives input() the arrow keys and a history that is not saved)
 import shlex
 import shutil
 import signal
@@ -244,6 +245,8 @@ def ask(field):
             value = getpass.getpass(f"{field[7:]} (not shown): ").strip()
         else:
             value = input(f"{field}: ").strip()
+        if "username" in field or field == "profile name":
+            value = value.removeprefix("@")      # people write it, but it is not part of the name
         if value.startswith("-"):
             print("That starts with a dash, so the tool would read it as an option. Try again.")
             continue

@@ -9,6 +9,7 @@ subsoil	github.com/subsll/subsoil/cmd/subsoil@v1.5.2	f9c9733cfc8ce6822e3b5e848d6
 stratum	github.com/subsll/stratum/cmd/stratum@v1.1.2-0.20261105061540-b1051b382390	2be4246578512086462a3d1444062493931189cd85e111538f557fbbd1d43be6	5a35a6f6b949550ece8ecf7575050906a4fc97a7a2943c00b18c04879a76a098	github.com/subsll/stratum/internal/model.Version=1.2.0
 envelode	github.com/subsll/envelode/cmd/envelode@v0.1.1-0.20261225133709-a63a5058ba77	5e827dd0ddf39f973805a7f1d619f6fc0d0fef2c7c7a85cb3c9b87a0853d1f0d	ef1900884435dcc2fb2744d8617b9b81b55971a0a4e035735415e0a6a7a74691	github.com/subsll/envelode/internal/app.Version=0.2.0
 metacairn	github.com/subsll/metacairn/cmd/metacairn@v0.2.0	c63a689fd23f21a0444fa36ee53327159685153ee1872a51a0737a9f9ed1ba45	21841a555c83425f2f9e00d221e112081729ec11b4c4d098685eda5cfb197cfb
+firstload	github.com/subsll/firstload/cmd/firstload@v0.1.0	f16ae4ea30fde6cf4d10eac29b5ecddaccdddbb71288cad54aae84de88dccb39	2dee77dde29d060eb97c31becd2fc6f8e505a60eea9edb6d3ce79aa9fde5d0ca	github.com/subsll/firstload/internal/app.Version=0.1.0
 # Leaked passwords and keys in code. gitleaks: module path as in its own go.mod.
 gitleaks	github.com/zricethezav/gitleaks/v8@v8.30.1	6208b1adb1a2ca1a62c52901cda8a92b28e4e0be08713a2a371493cc0dc6404c	16b40ff0f6e76ba8f3bf0cb22e515137fb5fff9b37771f364f888e4a83883a4c	github.com/zricethezav/gitleaks/v8/version.Version=8.30.1
 # These two cannot be built with "go install", so they are built from Git: git:ADDRESS@COMMIT@VERSION

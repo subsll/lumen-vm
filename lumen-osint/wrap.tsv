@@ -16,6 +16,7 @@ gallery-dl	venv/gallery-dl/bin/gallery-dl	torsocks	9058	-	-
 subfinder	bin/subfinder	proxy=-proxy	9057	-duc	-
 httpx	bin/httpx	proxy=-proxy	9057	-duc	-
 gau	bin/gau	proxy=--proxy	9057	-	-
+firstload	bin/firstload	proxy=--proxy	9057	-	-
 whois	/usr/bin/whois	torsocks	9057	-	-
 dnsx	bin/dnsx	no	-	-duc	-
 amass	bin/amass	no	-	-	-

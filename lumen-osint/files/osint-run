@@ -48,7 +48,7 @@ case "$name ${1:-help}" in
   "envelode help") offline=1 ;;
   envelode\ *) if has --no-dns "$@" || has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
   "trufflehog filesystem"|"trufflehog help") [ "$verify" = 1 ] || offline=1 ;;
-  trufflehog\ *|gitrob\ *) if has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
+  trufflehog\ *|gitrob\ *|firstload\ *) if has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
   "hunter key"|"builtwith key") offline=1 ;;
   hunter\ *|builtwith\ *|gdns\ *|recon-ng\ *) if has -h "$@" || has --help "$@"; then offline=1; fi ;;
   *) [ "$tor" != offline ] || offline=1 ;;

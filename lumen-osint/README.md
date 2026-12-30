@@ -1,6 +1,6 @@
 # Lumen OSINT tools and LibreWolf
 
-Installs 29 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
+Installs 30 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
 Python tools each get their own virtual environment in `/opt/lumen-osint/venv`; no Docker.
 
 ## Install
@@ -34,6 +34,13 @@ For code repositories, `trufflehog` and `gitrob` search online, and `repo-clone`
 `gdns` looks up DNS records through Google's public DNS over HTTPS, so it also works in Tor mode. Google sees the names you look up. `hunter` (hunter.io) and `builtwith` need an API key, which links the searches to that account; save it with `hunter key` or `builtwith key`. BuiltWith's free API only counts technologies, so the menu also opens the website, which names them. These three are small clients in `files/lookup`.
 
 `recon-ng` starts with its usage reporting, version check and module downloads switched off. Its 92 modules are pinned to a Git commit. Left out are the modules that attack websites and those that need extra libraries, such as Censys. It names itself as Firefox to websites instead of as Recon-ng. Many modules are from 2019 to 2021, so some of the services they use no longer exist. In Tor mode its modules that look up DNS directly fail with a DNS error; use `gdns` there.
+
+`firstload` saves the first response of a web address as HTML without following
+redirects. A page that loads and then sends you to a sign-in page from JavaScript is
+saved in full, because no browser is involved and nothing is followed. A real HTTP
+redirect is saved as the first response (usually an empty body) and the target is
+shown instead; add `--follow` to save the page it redirects to. The metadata
+(`--json` or `--meta`) records the status, headers, redirect chain and SHA-256.
 
 `recognize` says what an unknown text is, such as a hash, base64 or XOR, and decodes it if it can. Start it without a text and paste the text when it asks. `recognize --search=FILE` decodes the encoded parts of a log or email. Its limits:
 

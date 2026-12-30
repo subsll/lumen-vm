@@ -5,7 +5,7 @@
 Scripts that turn a fresh Debian 13 virtual machine into a disposable machine for OSINT investigations.
 
 - **Network lock:** the VM reaches the internet only through ProtonVPN or Tor. If the connection drops, nothing leaves the VM.
-- **Tools:** 24 command-line OSINT tools at pinned versions with a menu to start them, and LibreWolf with seven add-ons.
+- **Tools:** 25 command-line OSINT tools at pinned versions with a menu to start them, and LibreWolf with seven add-ons.
 - **Clones:** build one base VM, then clone it for each investigation and delete the clone afterwards.
 
 It is made for [UTM](https://mac.getutm.app/) on a Mac with an M-series chip.

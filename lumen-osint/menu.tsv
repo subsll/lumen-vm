@@ -57,6 +57,12 @@ Domains and websites	subfinder	Finds subdomains from public sources	both	Show al
 Domains and websites	httpx	Checks which web addresses are live (visits the site)	both	Check one address	httpx -sc -title -server -td -u {domain_or_URL}
 Domains and websites	httpx	Checks which web addresses are live (visits the site)	both	Check a list of addresses	httpx -sc -title -server -td -l {file_with_addresses}
 Domains and websites	httpx	Checks which web addresses are live (visits the site)	both	Show all options	httpx -h
+Domains and websites	firstload	Saves the first response of a web page as HTML, without following redirects	both	Save the page as it first loads (no redirect followed)	firstload {URL}
+Domains and websites	firstload	Saves the first response of a web page as HTML, without following redirects	both	Save the page to a file you name	firstload -o {new_file_name} {URL}
+Domains and websites	firstload	Saves the first response of a web page as HTML, without following redirects	both	Follow redirects and save the final page	firstload --follow {URL}
+Domains and websites	firstload	Saves the first response of a web page as HTML, without following redirects	both	Show the response details as JSON	firstload --json {URL}
+Domains and websites	firstload	Saves the first response of a web page as HTML, without following redirects	both	Save the page with a cookie	firstload --cookie {secret_cookies} {URL}
+Domains and websites	firstload	Saves the first response of a web page as HTML, without following redirects	offline	Show all options	firstload -h
 Domains and websites	dnstwist	Finds lookalike domains	both	Find registered lookalikes	dnstwist -r {domain}
 Domains and websites	dnstwist	Finds lookalike domains	both	Same, with registration dates	dnstwist -r -w {domain}
 Domains and websites	dnstwist	Finds lookalike domains	both	Show all options	dnstwist --help

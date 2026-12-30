@@ -10,6 +10,9 @@ umask 022
 base=/opt/lumen-osint
 theharvester_repo=https://github.com/laramies/theHarvester
 theharvester_commit=fd832dee7936458a4f6e2029bf37ba6797228676   # release 4.11.1
+recon_repo=https://github.com/lanmaster53/recon-ng
+recon_commit=32b08fe7b6993ca1f2d8f76ba8f5d23c7f34a11d          # 5.1.2 and later repairs
+recon_modules_commit=9527714d2bb38886422bab5f1c4724d4a20d3057   # 2024-05-03
 go_toolchain=go1.27.5
 die()  { echo "install: $*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
@@ -119,11 +122,36 @@ if [ "$tools" = 1 ]; then
     "$base/venv/theharvester/bin/python" -I -c 'import importlib.metadata as m, sys; sys.exit(m.version("theharvester") != "4.11.1")' 2>/dev/null
   }
 
+  recon_ready() { [ "$(cat "$base/venv/recon-ng/recon-ng/lumen-commits" 2>/dev/null)" = "$recon_commit $recon_modules_commit" ]; }
+  fetch_commit() {   # ADDRESS COMMIT FOLDER
+    git init -q "$3"
+    git -C "$3" fetch -q --depth 1 "$1" "$2"
+    git -C "$3" -c advice.detachedHead=false checkout -q "$2"
+  }
+  # recon-ng is not a Python package: put it and its modules next to its libraries.
+  install_recon() {
+    local app=$1/recon-ng market=$tmp/recon-modules
+    fetch_commit "$recon_repo" "$recon_commit" "$tmp/recon-ng"
+    fetch_commit "$recon_repo-marketplace" "$recon_modules_commit" "$market"
+    # Left out: modules that attack a website, and modules for libraries that are not installed.
+    rm -r "$market/modules/exploitation"
+    grep -rlE '^(from|import) (censys|cryptography|PyPDF3|olefile|bs4)\b' "$market/modules" | xargs rm --
+    # Its own name in every request would tell a website that it is being investigated.
+    sed -i "s#f\"Recon-ng/v{__version__.split('.')\[0\]}\"#'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'#" "$tmp/recon-ng/recon/core/base.py"
+    ! grep -q 'Recon-ng/v' "$tmp/recon-ng/recon/core/base.py" || die "could not change the name recon-ng sends"
+    sed -i "1s#.*#\#!$1/bin/python#" "$tmp/recon-ng/recon-ng"
+    install -d -m 755 "$app"
+    cp -r "$tmp/recon-ng/recon" "$tmp/recon-ng/recon-ng" "$tmp/recon-ng/VERSION" "$tmp/recon-ng/LICENSE" "$market/modules" "$market/data" "$app/"
+    chmod 755 "$app/recon-ng"
+    ln -s ../recon-ng/recon-ng "$1/bin/recon-ng"
+    echo "$recon_commit $recon_modules_commit" > "$app/lumen-commits"
+  }
+
   while IFS=$'\t' read -r name cmd; do
     case $name in ''|\#*) continue ;; esac
     step "$cmd (own Python environment)"
     new=$base/venv/$name
-    if venv_ready "$name" "$cmd" && { [ "$name" != theharvester ] || harvester_ready; }; then
+    if venv_ready "$name" "$cmd" && { [ "$name" != theharvester ] || harvester_ready; } && { [ "$name" != recon-ng ] || recon_ready; }; then
       echo "already installed"
     else
       rm -rf "${new:?}"
@@ -136,6 +164,7 @@ if [ "$tools" = 1 ]; then
         [ "$(git -C "$tmp/theharvester" rev-parse HEAD)" = "$theharvester_commit" ] || die "theHarvester 4.11.1 is not the reviewed commit"
         pipq "$new" --no-build-isolation "$tmp/theharvester"
       fi
+      [ "$name" != recon-ng ] || install_recon "$new"
     fi
     if [ "$name" = user-scanner ]; then
       sed -i 's/"auto_update_status": true/"auto_update_status": false/' "$new"/lib/python3.13/site-packages/user_scanner/config.json
@@ -146,6 +175,7 @@ if [ "$tools" = 1 ]; then
       grep -vE '^No broken|^ghunt .* requirement pillow|^maigret .* requirement soupsieve|^theharvester .* requirement (aiohttp|certifi|dnspython|ujson)==' || true)
     [ -z "$problems" ] || die "$name has missing or conflicting libraries: $problems"
     [ -x "$new/bin/$cmd" ] || die "$cmd was not installed"
+    if [ "$name" = recon-ng ]; then printf 'recon-ng\t5.1.2-%s\n' "${recon_commit:0:7}" >> "$tmp/installed.tsv"; continue; fi
     dist=$name; [ "$name" != sherlock ] || dist=sherlock-project
     printf '%s\t%s\n' "$cmd" "$("$new/bin/python" -c 'import sys,importlib.metadata as m; print(m.version(sys.argv[1]))' "$dist")" >> "$tmp/installed.tsv"
   done < python.tsv
@@ -189,7 +219,7 @@ if [ "$tools" = 1 ]; then
   cat "$tmp/installed.tsv.new" >> "$tmp/installed.tsv"
 
   install -m 755 files/osint-run "$base/osint-run"
-  install -m 755 files/recognize "$base/bin/recognize"
+  install -m 755 files/recognize files/lookup "$base/bin/"
   install -m 644 wrap.tsv "$tmp/installed.tsv" "$base/"
   install -m 755 files/osint-tools /usr/local/bin/osint-tools
   while IFS=$'\t' read -r cmd _; do

@@ -323,7 +323,7 @@ def launch(tool, entry, action, command, modes):
             if FIELD.search(command):
                 print("Leave empty to go back.")
             job = build(command)
-            if is_browser(command) and entry["notices"]:
+            if job and is_browser(command) and entry["notices"]:
                 print("\n".join(entry["notices"]) + "\n")
                 if input("Press Enter to open it, or type n to go back: ").strip():
                     return

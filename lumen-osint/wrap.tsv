@@ -29,3 +29,7 @@ gitrob	bin/gitrob	httpenv	9057	-in-mem-clone	-
 gitleaks	bin/gitleaks	offline	-	-	GITLEAKS_CONFIG_TOML=extend = {useDefault = true}
 repo-clone	/usr/bin/git	torsocks	9057	-c user.name=user -c user.email=user@localhost clone	GIT_TERMINAL_PROMPT=0
 recognize	bin/recognize	offline	-	-	-
+recon-ng	venv/recon-ng/bin/recon-ng	torsocks	9057	--stealth	PYTHONWARNINGS=ignore
+gdns	bin/lookup	torsocks	9057	gdns	-
+hunter	bin/lookup	torsocks	9057	hunter	-
+builtwith	bin/lookup	torsocks	9057	builtwith	-

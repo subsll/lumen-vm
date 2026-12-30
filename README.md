@@ -209,9 +209,9 @@ The menu in `lumen tools` uses these categories:
 | Category | Tools |
 | --- | --- |
 | People and usernames | sherlock, maigret, user-scanner |
-| Email and Google accounts | [envelode](https://github.com/subsll/envelode), ghunt, user-scanner |
+| Email and Google accounts | [envelode](https://github.com/subsll/envelode), ghunt, user-scanner, hunter, and the websites IPQualityScore and APIVoid for email reputation |
 | Social media | instaloader (Instagram), twscrape (X) |
-| Domains and websites | [subsoil](https://github.com/subsll/subsoil), subfinder, amass, dnsx, httpx, dnstwist, theHarvester, whois, shodan |
+| Domains and websites | [subsoil](https://github.com/subsll/subsoil), subfinder, amass, dnsx, httpx, dnstwist, theHarvester, whois, shodan, gdns, builtwith, [recon-ng](https://github.com/lanmaster53/recon-ng) |
 | Code repositories | trufflehog, gitrob, gitleaks, and repo-clone to download a repository |
 | Web archives | gau, waymore |
 | Video and image downloads | yt-dlp, gallery-dl |

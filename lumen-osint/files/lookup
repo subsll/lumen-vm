@@ -1,0 +1,270 @@
+#!/usr/bin/python3 -I
+"""gdns, hunter and builtwith: small clients for three official web services, without extra libraries.
+
+osint-run starts this with the name of the command, and decides how it reaches the network.
+"""
+import argparse
+import getpass
+import ipaddress
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+KEYS = os.path.expanduser("~/.config/lumen/keys")
+AGENT = "Mozilla/5.0"
+MAX_BYTES = 20_000_000
+DNS_TYPES = ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"]
+DNS_NAMES = {1: "A", 2: "NS", 5: "CNAME", 6: "SOA", 12: "PTR", 15: "MX", 16: "TXT", 28: "AAAA", 33: "SRV", 257: "CAA"}
+DNS_ERRORS = {1: "the question was malformed", 2: "the domain's DNS servers failed", 5: "the DNS servers refused"}
+
+
+class Stop(Exception):
+    pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would send the API key along to another address."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+def clean(value):
+    """Replies hold text from anyone, so it must not control the terminal."""
+    return "".join(c if c.isprintable() else "\N{REPLACEMENT CHARACTER}" for c in str(value))
+
+
+def line(label, value):
+    if value not in (None, "", []):
+        print(f"  {label + ':':<16} {clean(value)}")
+
+
+def yes(value):
+    return {True: "yes", False: "no"}.get(value)
+
+
+def get(address, params, headers=None, tries=1):
+    """Fetch JSON. Return (HTTP status, parsed reply)."""
+    request = urllib.request.Request(address + "?" + urllib.parse.urlencode(params),
+                                     headers={"User-Agent": AGENT, "Accept": "application/json"} | (headers or {}))
+    host = urllib.parse.urlsplit(address).hostname
+    try:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=40) as reply:
+            status, body = reply.status, reply.read(MAX_BYTES)
+    except urllib.error.HTTPError as e:
+        status, body = e.code, e.read(MAX_BYTES)
+    except OSError as e:         # never show the address: it can hold a key
+        raise Stop(f"cannot reach {host} ({getattr(e, 'reason', None) or type(e).__name__})") from None
+    try:
+        return status, json.loads(body)
+    except ValueError:
+        raise Stop(f"{host} sent a reply that cannot be read (HTTP {status})") from None
+
+
+def key_for(service):
+    try:
+        with open(f"{KEYS}/{service}", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        raise Stop(f"this needs an API key. Save it with: {service} key") from None
+
+
+def save_key(service, where):
+    key = getpass.getpass(f"API key from {where} (not shown): ").strip()
+    if not key:
+        return
+    if not key.isascii() or not key.isprintable() or " " in key:
+        raise Stop("that does not look like an API key")
+    os.makedirs(KEYS, mode=0o700, exist_ok=True)
+    with open(os.open(f"{KEYS}/{service}", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(key + "\n")
+    print(f"Saved in {KEYS}/{service}.")
+
+
+# gdns
+
+def dns(name, kind):
+    # 0.0.0.0/0 asks Google not to pass part of your address on to the domain's DNS servers.
+    status, reply = get("https://dns.google/resolve", {"name": name, "type": kind, "edns_client_subnet": "0.0.0.0/0"})
+    if status != 200 or "Status" not in reply:
+        raise Stop(f"dns.google refused the question (HTTP {status})")
+    return reply
+
+
+def gdns(args):
+    p = argparse.ArgumentParser(prog="gdns", description="Looks up DNS records through Google's public DNS, over HTTPS. "
+                                "Works over Tor. Google sees the names you look up.")
+    p.add_argument("name", help="a domain, or an IP address to find its name")
+    p.add_argument("-t", "--type", action="append", metavar="TYPE", help="only this record type, such as MX (can be repeated)")
+    a = p.parse_args(args)
+    name = a.name.strip().rstrip(".")
+    try:
+        questions = [(ipaddress.ip_address(name).reverse_pointer, "PTR")]
+    except ValueError:
+        questions = [(name, t.upper()) for t in a.type or DNS_TYPES]
+        if not a.type:
+            questions.append(("_dmarc." + name, "TXT"))
+    found = failed = False
+    signed = None
+    for question, kind in questions:
+        reply = dns(question, kind)
+        code = reply["Status"]
+        if code == 3:
+            if question == name:
+                print(f"{clean(name)} does not exist.")
+                return 1
+            continue
+        if code:
+            failed = True
+            print(f"{kind:<6} no answer: {DNS_ERRORS.get(code, f'DNS error {code}')}")
+            continue
+        if question == name and signed is None:
+            signed = reply.get("AD")
+        for r in reply.get("Answer", []):
+            found = True
+            shown = DNS_NAMES.get(r["type"], r["type"])
+            # An answer can pass through other names first; show them where they were asked for.
+            if shown in (kind, "CNAME") and (shown == kind or a.type):
+                note = "" if question == name or kind == "PTR" else f"  ({question})"
+                print(f"{shown:<6} {clean(r['data'])}{note}")
+    if not found and not failed:
+        print("No records found.")
+    if signed is not None:
+        print(f"\nSigned with DNSSEC: {yes(signed)}")
+    return 0
+
+
+# hunter
+
+def hunter_get(what, params):
+    for _ in range(4):
+        status, reply = get(f"https://api.hunter.io/v2/{what}", params, {"X-API-KEY": key_for("hunter")})
+        if status != 202:        # 202: the check is still running
+            break
+        time.sleep(5)
+    if status == 202:
+        raise Stop("Hunter is still checking. Try again in a minute")
+    if status not in (200, 222):
+        errors = reply.get("errors") or [{}]
+        raise Stop(f"Hunter refused: {clean(errors[0].get('details') or f'HTTP {status}')}")
+    return reply["data"], reply.get("meta") or {}
+
+
+def sources(entry, indent="      "):
+    for s in (entry.get("sources") or [])[:3]:
+        print(f"{indent}seen at {clean(s.get('uri') or s.get('domain'))} (last {clean(s.get('last_seen_on'))})")
+
+
+def hunter(args):
+    p = argparse.ArgumentParser(prog="hunter", description="Finds and checks work email addresses with Hunter (hunter.io). "
+                                "Needs an API key, which links the searches to that account.")
+    sub = p.add_subparsers(dest="do", required=True, metavar="COMMAND")
+    c = sub.add_parser("domain", help="list the addresses known for a domain")
+    c.add_argument("domain")
+    c.add_argument("--limit", type=int, default=10, help="how many (at most 100; a free account allows 10)")
+    c.add_argument("--offset", type=int, default=0, help="skip this many")
+    c = sub.add_parser("find", help="find the address of a person at a domain")
+    c.add_argument("domain")
+    c.add_argument("name", nargs="+", help="first and last name")
+    c = sub.add_parser("verify", help="check if an address exists; Hunter contacts its mail server")
+    c.add_argument("email")
+    sub.add_parser("key", help="save your API key")
+    a = p.parse_args(args)
+    if a.do == "key":
+        save_key("hunter", "hunter.io/api-keys")
+    elif a.do == "domain":
+        d, meta = hunter_get("domain-search", {"domain": a.domain, "limit": a.limit, "offset": a.offset})
+        line("Organisation", d.get("organization"))
+        line("Address form", d.get("pattern"))
+        line("Accepts all", yes(d.get("accept_all")))
+        emails = d.get("emails") or []
+        line("Shown", f"{len(emails)} of {meta.get('results', '?')}")
+        for e in emails:
+            who = " ".join(x for x in (e.get("first_name"), e.get("last_name")) if x)
+            print("\n  " + clean(", ".join(x for x in (e["value"], who, e.get("position")) if x)))
+            print(f"      confidence {clean(e.get('confidence'))}%, {clean((e.get('verification') or {}).get('status') or 'not verified')}")
+            sources(e)
+    elif a.do == "find":
+        d, _ = hunter_get("email-finder", {"domain": a.domain, "full_name": " ".join(a.name)})
+        if not d.get("email"):
+            print("No address found.")
+            return 0
+        line("Address", d["email"])
+        line("Confidence", f"{d.get('score')}%")
+        line("Position", d.get("position"))
+        line("Status", (d.get("verification") or {}).get("status"))
+        sources(d, "  ")
+        if d.get("provenance") == "inferred" or not d.get("sources"):
+            print("  Hunter guessed this address; it was not seen on a website.")
+    else:
+        d, _ = hunter_get("email-verifier", {"email": a.email})
+        line("Status", d.get("status"))
+        line("Score", d.get("score"))
+        for label, field in (("Mail server", "smtp_server"), ("Mailbox", "smtp_check"), ("Accepts all", "accept_all"),
+                             ("Disposable", "disposable"), ("Webmail", "webmail"), ("Looks random", "gibberish")):
+            line(label, yes(d.get(field)))
+        sources(d, "  ")
+    return 0
+
+
+# builtwith
+
+def day(seconds):
+    return time.strftime("%Y-%m-%d", time.gmtime(seconds)) if isinstance(seconds, (int, float)) and seconds > 0 else "?"
+
+
+def builtwith(args):
+    p = argparse.ArgumentParser(prog="builtwith", description="Shows how many technologies of each kind a website uses, "
+                                "with BuiltWith's free API. The names of the technologies are on builtwith.com. "
+                                "Needs an API key, which links the searches to that account.")
+    sub = p.add_subparsers(dest="do", required=True, metavar="COMMAND")
+    c = sub.add_parser("domain", help="count the technologies of a website")
+    c.add_argument("domain")
+    sub.add_parser("key", help="save your API key")
+    a = p.parse_args(args)
+    if a.do == "key":
+        save_key("builtwith", "api.builtwith.com")
+        return 0
+    status, d = get("https://api.builtwith.com/free1/api.json", {"KEY": key_for("builtwith"), "LOOKUP": a.domain})
+    d = {k.lower(): v for k, v in d.items()} if isinstance(d, dict) else {}
+    errors = d.get("errors")
+    if status != 200 or errors:
+        first = errors[0] if isinstance(errors, list) and errors else {}
+        raise Stop(f"BuiltWith refused: {clean(first.get('Message') or f'HTTP {status}')}")
+    groups = d.get("groups") or []
+    if not groups:
+        print("BuiltWith knows nothing about this domain.")
+        return 0
+    line("Domain", d.get("domain"))
+    line("First seen", day(d.get("first")))
+    line("Last seen", day(d.get("last")))
+    print(f"\n  {'Kind':<30} {'now':>5} {'before':>7}")
+    for g in groups:
+        print(f"  {clean(g.get('name'))[:30]:<30} {clean(g.get('live', '?')):>5} {clean(g.get('dead', '?')):>7}")
+        for c in g.get("categories") or []:
+            print(f"    {clean(c.get('name'))[:28]:<28} {clean(c.get('live', '?')):>5} {clean(c.get('dead', '?')):>7}")
+    return 0
+
+
+def main():
+    command = {"gdns": gdns, "hunter": hunter, "builtwith": builtwith}.get(sys.argv[1] if len(sys.argv) > 1 else "")
+    if not command:
+        print("usage: lookup gdns|hunter|builtwith ...", file=sys.stderr)
+        return 2
+    try:
+        return command(sys.argv[2:])
+    except Stop as e:
+        print(f"{sys.argv[1]}: {e}.", file=sys.stderr)
+    except (KeyError, TypeError, AttributeError, IndexError):
+        print(f"{sys.argv[1]}: the reply has an unexpected form.", file=sys.stderr)
+    except (KeyboardInterrupt, EOFError):
+        print(file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,6 +1,6 @@
 # Lumen OSINT tools and LibreWolf
 
-Installs 25 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
+Installs 29 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
 Python tools each get their own virtual environment in `/opt/lumen-osint/venv`; no Docker.
 
 ## Install
@@ -31,6 +31,10 @@ For code repositories, `trufflehog` and `gitrob` search online, and `repo-clone`
 
 `amass`, `dnsx` and `theHarvester` need direct DNS. Through Tor they would wrongly report "nothing found", so they refuse to run there.
 
+`gdns` looks up DNS records through Google's public DNS over HTTPS, so it also works in Tor mode. Google sees the names you look up. `hunter` (hunter.io) and `builtwith` need an API key, which links the searches to that account; save it with `hunter key` or `builtwith key`. BuiltWith's free API only counts technologies, so the menu also opens the website, which names them. These three are small clients in `files/lookup`.
+
+`recon-ng` starts with its usage reporting, version check and module downloads switched off. Its 92 modules are pinned to a Git commit. Left out are the modules that attack websites and those that need extra libraries, such as Censys. It names itself as Firefox to websites instead of as Recon-ng. Many modules are from 2019 to 2021, so some of the services they use no longer exist. In Tor mode its modules that look up DNS directly fail with a DNS error; use `gdns` there.
+
 `recognize` says what an unknown text is, such as a hash, base64 or XOR, and decodes it if it can. Start it without a text and paste the text when it asks. `recognize --search=FILE` decodes the encoded parts of a log or email. Its limits:
 
 - Many hashes look alike. 32 hexadecimal characters can be MD5, MD4 or NTLM, so it lists them all.
@@ -58,7 +62,7 @@ These files hold the versions. Change them to make a new release:
 | `go.tsv` | Go tools, by version or Git commit, and checksum of the finished program |
 | `menu.tsv` | nothing; it holds the menu's categories, commands and websites |
 | `addons.tsv` | browser add-ons, by version and checksum |
-| `install.sh` | theHarvester, by Git commit |
+| `install.sh` | theHarvester, recon-ng and its modules, by Git commit |
 
 LibreWolf and Debian packages are not pinned here. They are signed, and take the newest version when you install them.
 
@@ -74,6 +78,7 @@ LibreWolf and Debian packages are not pinned here. They are signed, and take the
 - The menu in a terminal, in all three modes.
 - `recognize` with samples: hashes, encodings, XOR with short and longer keys, random data, files and logs. Also installed and run on emulated arm64.
 - Opening the image search and AI websites from the menu, with a stand-in for LibreWolf. The websites themselves were not tested, and not over Tor.
+- `gdns`, `hunter`, `builtwith` and `recon-ng` in simulated Tor mode, with stand-ins for the services. The real services were not tried. `recon-ng` was also started on emulated arm64.
 - `lumen update` with test releases: approved, declined, failed, damaged, older and nothing new. Downloading a real release from GitHub has not been tried yet.
 - The update notice with a stand-in for GitHub, in all three modes and in a simulated clone. Not yet in UTM.
 - `gitrob`, `gitleaks`, `trufflehog` and `repo-clone` on a public test repository in simulated Tor mode. GitHub's account search was replaced by a stand-in, so a search with a real token has not been tried.

@@ -26,6 +26,15 @@ Email and Google accounts	envelode	Judges a sender or a saved email	vpn	Check a 
 Email and Google accounts	envelode	Judges a sender or a saved email	offline	Check a saved email without the network	envelode check --no-dns {file_with_the_email}
 Email and Google accounts	envelode	Judges a sender or a saved email	offline	Show the headers and attachments as JSON	envelode --no-dns {file_with_the_email}
 Email and Google accounts	envelode	Judges a sender or a saved email	offline	Show all options	envelode check -h
+Email and Google accounts	!	The website sees the address you look up, and may keep it.
+Email and Google accounts	!	In Tor mode it may ask for a captcha or refuse to work.
+Email and Google accounts	hunter	Finds and checks work email addresses (needs an API key)	both	List the addresses of a domain	hunter domain {domain}
+Email and Google accounts	hunter	Finds and checks work email addresses (needs an API key)	both	Find a person's address	hunter find {domain} {first_and_last_name}
+Email and Google accounts	hunter	Finds and checks work email addresses (needs an API key)	both	Check if an address exists (contacts its mail server)	hunter verify {email_address}
+Email and Google accounts	hunter	Finds and checks work email addresses (needs an API key)	offline	Save your API key (once per case)	hunter key
+Email and Google accounts	hunter	Finds and checks work email addresses (needs an API key)	offline	Show all options	hunter --help
+Email and Google accounts	IPQualityScore	Email reputation: abuse, data breaches, throwaway addresses	both	Open the website	librewolf https://www.ipqualityscore.com/reverse-email-lookup
+Email and Google accounts	APIVoid	Email reputation: a risk score for an address	both	Open the website	librewolf https://www.apivoid.com/tools/email-reputation-check/
 Social media	instaloader	Downloads Instagram profiles and posts	both	Download a public profile	instaloader {profile_name}
 Social media	instaloader	Downloads Instagram profiles and posts	both	Download only the profile details	instaloader --no-posts {profile_name}
 Social media	instaloader	Downloads Instagram profiles and posts	both	Download a profile with your login	instaloader --login {your_Instagram_username} {profile_name}
@@ -63,6 +72,19 @@ Domains and websites	dnsx	Looks up all DNS records	vpn	Show all options	dnsx -h
 Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Map a domain (slow)	amass enum -d {domain}
 Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Show the names found earlier	amass subs -names -d {domain}
 Domains and websites	amass	Maps the infrastructure of an organisation	vpn	Show all options	amass -h
+Domains and websites	!	The website sees the domain you look up, and may keep it.
+Domains and websites	!	In Tor mode it may ask for a captcha or refuse to work.
+Domains and websites	gdns	DNS records through Google, also in Tor mode	both	Show the records of a domain	gdns {domain}
+Domains and websites	gdns	DNS records through Google, also in Tor mode	both	Find the name of an IP address	gdns {IP_address}
+Domains and websites	gdns	DNS records through Google, also in Tor mode	both	Show one type of record	gdns -t {type,_like_MX} {domain}
+Domains and websites	gdns	DNS records through Google, also in Tor mode	offline	Show all options	gdns --help
+Domains and websites	builtwith	Shows what a website is built with	both	Show the technologies (opens the website)	librewolf https://builtwith.com/{domain}
+Domains and websites	builtwith	Shows what a website is built with	both	Count them here (needs an API key)	builtwith domain {domain}
+Domains and websites	builtwith	Shows what a website is built with	offline	Save your API key (once per case)	builtwith key
+Domains and websites	builtwith	Shows what a website is built with	offline	Show all options	builtwith --help
+Domains and websites	recon-ng	Collects domains, hosts and people in a workspace, with modules	both	Start it	recon-ng
+Domains and websites	recon-ng	Collects domains, hosts and people in a workspace, with modules	both	Open or make a workspace for a case	recon-ng -w {workspace_name}
+Domains and websites	recon-ng	Collects domains, hosts and people in a workspace, with modules	offline	Show all options	recon-ng --help
 Code repositories	trufflehog	Finds leaked keys and passwords in code online	both	Scan one repository, history included	trufflehog git {URL_of_the_repository}
 Code repositories	trufflehog	Finds leaked keys and passwords in code online	both	Scan a GitHub organisation or user (no token, slow for many repositories)	trufflehog github --org={organisation_or_user}
 Code repositories	trufflehog	Finds leaked keys and passwords in code online	both	Same, with your GitHub token (links the search to your account)	trufflehog github --org={organisation_or_user} --token={secret_GitHub_token}

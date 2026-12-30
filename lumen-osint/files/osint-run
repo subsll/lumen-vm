@@ -33,6 +33,13 @@ if [ "$name" = trufflehog ]; then
     verify=0
   fi
 fi
+# The reviewed modules are used from where they were installed; recon-ng looks for them in the home folder.
+if [ "$name" = recon-ng ]; then
+  mkdir -p "$HOME/.recon-ng"
+  for d in modules data; do
+    [ -e "$HOME/.recon-ng/$d" ] && [ ! -L "$HOME/.recon-ng/$d" ] || ln -sfn "$base/venv/recon-ng/recon-ng/$d" "$HOME/.recon-ng/$d"
+  done
+fi
 # Work on local files needs no network, so it is allowed in every mode.
 offline=0
 case "$name ${1:-help}" in
@@ -42,6 +49,8 @@ case "$name ${1:-help}" in
   envelode\ *) if has --no-dns "$@" || has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
   "trufflehog filesystem"|"trufflehog help") [ "$verify" = 1 ] || offline=1 ;;
   trufflehog\ *|gitrob\ *) if has -h "$@" || has --help "$@" || has --version "$@"; then offline=1; fi ;;
+  "hunter key"|"builtwith key") offline=1 ;;
+  hunter\ *|builtwith\ *|gdns\ *|recon-ng\ *) if has -h "$@" || has --help "$@"; then offline=1; fi ;;
   *) [ "$tor" != offline ] || offline=1 ;;
 esac
 # shellcheck disable=SC2086

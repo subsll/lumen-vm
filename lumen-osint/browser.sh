@@ -25,7 +25,25 @@ install -d -m 755 "$base/addons" /etc/librewolf/policies
 while IFS=$'\t' read -r label id version url sum; do
   case $label in ''|\#*) continue ;; esac
   f=$(basename "$url")
-  if [ -f "$base/addons/$f" ] && [ "$(sha256sum < "$base/addons/$f" | cut -d' ' -f1)" = "$sum" ]; then
+  if [ "$url" = highlighter ]; then
+    # Our own add-on: packed here from its source, which lumen update shows before you approve it.
+    f=lumen-highlighter-$version.xpi
+    echo "  $label $version: packed from source"
+    python3 -I - highlighter "$version" "$tmp/$f" <<'P' || die "could not pack $label"
+import json, os, sys, zipfile
+src, version, out = sys.argv[1:]
+with open(src + "/manifest.json") as m:
+    if json.load(m)["version"] != version:
+        sys.exit("the versions in addons.tsv and manifest.json differ")
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for folder, _, names in sorted(os.walk(src)):
+        for n in sorted(names):
+            path = os.path.join(folder, n)
+            with open(path, "rb") as f:
+                z.writestr(zipfile.ZipInfo(os.path.relpath(path, src)), f.read(), zipfile.ZIP_DEFLATED)
+P
+    install -m 644 "$tmp/$f" "$base/addons/$f"
+  elif [ -f "$base/addons/$f" ] && [ "$(sha256sum < "$base/addons/$f" | cut -d' ' -f1)" = "$sum" ]; then
     echo "  $label $version: already installed"
   else
     echo "  $label $version"

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Lumen Highlighter settings</title>
+<link rel="stylesheet" href="ui.css">
+<body>
+<main class="settings">
+  <h1>Lumen Highlighter</h1>
+  <p class="soft">Changes save as you type and show up on open pages straight away.</p>
+
+  <div id="lists"></div>
+  <button id="newList" class="gap">New list</button>
+
+  <section id="pausedPart">
+    <h2>Paused sites</h2>
+    <div id="paused"></div>
+  </section>
+
+  <h2>Move lists to another browser</h2>
+  <p class="soft">Export saves your lists to a file. Import replaces all lists here with the ones in the file.</p>
+  <div class="row gap">
+    <button id="export">Export</button>
+    <button id="import">Import</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+  <p id="message" class="gap" role="status"></p>
+</main>
+<script src="common.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+/* Names match COLORS in common.js. */
+::highlight(lumen-hl-yellow) { background-color: #ffe45c; color: #111; }
+::highlight(lumen-hl-green) { background-color: #9be870; color: #111; }
+::highlight(lumen-hl-cyan) { background-color: #7fe3f0; color: #111; }
+::highlight(lumen-hl-blue) { background-color: #a9c7ff; color: #111; }
+::highlight(lumen-hl-purple) { background-color: #d9b8ff; color: #111; }
+::highlight(lumen-hl-pink) { background-color: #ffb0d9; color: #111; }
+::highlight(lumen-hl-orange) { background-color: #ffbe6b; color: #111; }
+::highlight(lumen-hl-red) { background-color: #ff9d94; color: #111; }
+::highlight(lumen-hl-current) { background-color: #b3005e; color: #fff; }

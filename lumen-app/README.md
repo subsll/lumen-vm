@@ -56,7 +56,7 @@ In Tor mode, a capture's record differs in two ways:
 - The remote IP address is `10.200.200.1`, the VM's own Tor gateway, not the website's.
 - Tor can look up only addresses. Other DNS records (TXT, MX, NS and so on) show `NOTIMP`, which means "not asked", not "none exist".
 
-AI summaries and the collector for monitors do not work in Tor mode. Both would link the case to an account or server of yours. Security keys need USB sharing, which the VM setup turns off.
+AI summaries, breach checks and the collector for monitors do not work in Tor mode. They would link the case to an account or server of yours. Security keys need USB sharing, which the VM setup turns off.
 
 ## How it fits the network lock
 

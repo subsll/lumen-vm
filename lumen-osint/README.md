@@ -1,6 +1,6 @@
 # Lumen OSINT tools and LibreWolf
 
-Installs 30 command-line tools with a menu (`lumen tools`), LibreWolf with seven add-ons, and a small Xfce desktop on the phase 1 base image.
+Installs 30 command-line tools with a menu (`lumen tools`), LibreWolf with eight add-ons, and a small Xfce desktop on the phase 1 base image.
 Python tools each get their own virtual environment in `/opt/lumen-osint/venv`; no Docker.
 
 ## Install
@@ -51,7 +51,7 @@ shown instead; add `--follow` to save the page it redirects to. The metadata
 
 The menu categories "Image search" and "AI detection" open websites in LibreWolf, after a warning that the website receives what you upload. In Tor mode they can ask for a captcha or refuse to work. AI detectors are often wrong, both ways: use them as a hint, never as proof. "Look for AI labels in a file" reads the file inside the VM and uploads nothing, but labels are easily removed or faked, so finding none proves nothing.
 
-`librewolf` opens a separate profile per mode: dark theme in Tor mode, light in ProtonVPN mode. Only the add-ons in this package can be installed.
+`librewolf` opens a separate profile per mode: dark theme in Tor mode, light in ProtonVPN mode. Only the add-ons in this package can be installed. Mozilla's signature check is off, because Lumen Highlighter is our own and not signed; the other add-ons are checked against the checksums in `addons.tsv` instead.
 
 ## Update
 
@@ -69,6 +69,7 @@ These files hold the versions. Change them to make a new release:
 | `go.tsv` | Go tools, by version or Git commit, and checksum of the finished program |
 | `menu.tsv` | nothing; it holds the menu's categories, commands and websites |
 | `addons.tsv` | browser add-ons, by version and checksum |
+| `highlighter/` | nothing; it is the source of Lumen Highlighter, which the installer packs |
 | `install.sh` | theHarvester, recon-ng and its modules, by Git commit |
 
 LibreWolf and Debian packages are not pinned here. They are signed, and take the newest version when you install them.
@@ -89,6 +90,6 @@ LibreWolf and Debian packages are not pinned here. They are signed, and take the
 - `lumen update` with test releases: approved, declined, failed, damaged, older and nothing new. Downloading a real release from GitHub has not been tried yet.
 - The update notice with a stand-in for GitHub, in all three modes and in a simulated clone. Not yet in UTM.
 - `gitrob`, `gitleaks`, `trufflehog` and `repo-clone` on a public test repository in simulated Tor mode. GitHub's account search was replaced by a stand-in, so a search with a real token has not been tried.
-- LibreWolf in both modes on Intel: all seven add-ons active, Tor proxy in use. On arm64 it was installed and started only to show its version.
+- LibreWolf in both modes on Intel: all eight add-ons active, Tor proxy in use. On arm64 it was installed and started only to show its version.
 
 Not tested yet: a real UTM VM, the Xfce desktop on screen, the real Tor and ProtonVPN networks, and searches that need a login or API key.

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Lumen Highlighter</title>
+<link rel="stylesheet" href="ui.css">
+<body class="popup">
+<header class="row">
+  <h1 class="grow">Lumen Highlighter</h1>
+  <label><input type="checkbox" id="enabled"> On</label>
+</header>
+<section class="page">
+  <div class="row">
+    <span class="grow" id="count" role="status"></span>
+    <button id="prev" aria-label="Previous match" title="Previous match (Alt+Shift+P)">↑</button>
+    <button id="next" aria-label="Next match" title="Next match (Alt+Shift+N)">↓</button>
+  </div>
+  <label id="pauseRow" class="soft"><input type="checkbox" id="pause"> <span id="pauseText"></span></label>
+</section>
+<form id="add" class="row">
+  <input type="text" id="word" class="grow" maxlength="200" placeholder="Add a keyword or phrase" aria-label="Keyword or phrase" autocomplete="off" autofocus>
+  <select id="to" aria-label="Add to list"></select>
+  <button>Add</button>
+</form>
+<section id="lists"></section>
+<footer><button class="link" id="settings">Edit lists and settings</button></footer>
+<script src="common.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

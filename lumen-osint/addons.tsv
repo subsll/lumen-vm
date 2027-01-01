@@ -6,3 +6,5 @@ Search by Image	{2e5ff8c8-32fe-46d0-9fc8-6b8986621f3c}	8.5.3	https://addons.mozi
 FoxyRecon	{b9aafb59-62cc-4c97-a9b1-260d51e70730}	0.26.0	https://addons.mozilla.org/firefox/downloads/file/5445450/foxyrecon-0.26.0.xpi	d0194ca2a8cf9c4b1fc3d190c00887c840a745155275eaf40540ee8aa7230776
 HackBar V2	hackbar@chewbaka	2.6.0	https://addons.mozilla.org/firefox/downloads/file/4736038/hackbar_free-2.6.0.xpi	471fa1f0c87b8815918a8e0f3e65062ba1a76ecca6b0a5a647d4bd6293002028
 xIFr (EXIF viewer)	{5e71bed2-2b15-40b8-a15b-ba89563aaf73}	3.2.1	https://addons.mozilla.org/firefox/downloads/file/4789858/xifr-3.2.1.xpi	91e98bf7626caf5f8c2da127f70d862c21a781e2d031e9ea2835f738831eaa57
+# Ours: the folder next to this file holds the source. Raise the version here and in its manifest.json with every change.
+Lumen Highlighter	highlighter@lumen-vm	0.1.0	highlighter	-

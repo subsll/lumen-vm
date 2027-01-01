@@ -1,0 +1,49 @@
+{
+  "manifest_version": 2,
+  "name": "Lumen Highlighter",
+  "version": "0.1.0",
+  "description": "Highlights your own keywords on every page you open. Works offline and sends nothing anywhere.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "highlighter@lumen-vm",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "permissions": ["<all_urls>", "storage", "menus"],
+  "content_security_policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'",
+  "background": { "scripts": ["common.js", "background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["common.js", "content.js"],
+      "css": ["content.css"],
+      "css_origin": "user",
+      "run_at": "document_end",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "browser_action": {
+    "default_title": "Lumen Highlighter",
+    "default_popup": "popup.html",
+    "default_icon": "icons/icon.svg",
+    "default_area": "navbar"
+  },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
+  "commands": {
+    "next": {
+      "suggested_key": { "default": "Alt+Shift+N" },
+      "description": "Jump to the next match"
+    },
+    "previous": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Jump to the previous match"
+    },
+    "toggle": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Turn highlighting on or off"
+    }
+  }
+}

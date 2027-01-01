@@ -5,7 +5,7 @@
 Scripts that turn a fresh Debian 13 virtual machine into a disposable machine for OSINT investigations.
 
 - **Network lock:** the VM reaches the internet only through ProtonVPN or Tor. If the connection drops, nothing leaves the VM.
-- **Tools:** 25 command-line OSINT tools at pinned versions with a menu to start them, and LibreWolf with seven add-ons.
+- **Tools:** 25 command-line OSINT tools at pinned versions with a menu to start them, and LibreWolf with eight add-ons.
 - **Clones:** build one base VM, then clone it for each investigation and delete the clone afterwards.
 
 It is made for [UTM](https://mac.getutm.app/) on a Mac with an M-series chip.
@@ -226,9 +226,11 @@ amass, dnsx and theHarvester work only in ProtonVPN mode. They need direct DNS a
 
 trufflehog never logs in with the keys it finds, unless you add `--verify`. gitrob needs a GitHub or GitLab token, which links the search to that account.
 
-**LibreWolf add-ons:** uBlock Origin, Multi-Account Containers, SingleFile, Search by Image, FoxyRecon, [HackBar V2](https://addons.mozilla.org/firefox/addon/hackbar-free/) and [xIFr](https://addons.mozilla.org/firefox/addon/xifr/) (EXIF viewer).
+**LibreWolf add-ons:** uBlock Origin, Multi-Account Containers, SingleFile, Search by Image, FoxyRecon, [HackBar V2](https://addons.mozilla.org/firefox/addon/hackbar-free/), [xIFr](https://addons.mozilla.org/firefox/addon/xifr/) (EXIF viewer) and Lumen Highlighter.
 
 HackBar opens in the developer tools (F12). It is made to attack websites, so use it only on sites you have permission to test. xIFr works from the right-click menu of an image.
+
+Lumen Highlighter marks your own keywords on every page you open. Click its toolbar button to add keywords, see how often each one appears and jump between them. Lists can be exported and imported in another clone; each network mode has its own. It sends nothing anywhere, but a website that looks for it can see which of your keywords are highlighted on its own pages.
 
 Use these tools only where you are allowed to, and follow the law and the terms of the sites you search.
 

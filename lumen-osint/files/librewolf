@@ -19,6 +19,8 @@ mkdir -p "$profile"
   echo '// Written by the lumen launcher at every start; changes here are lost.'
   echo 'user_pref("browser.shell.checkDefaultBrowser", false);'
   echo 'user_pref("media.peerconnection.enabled", false);'
+  # Lumen Highlighter is ours and not signed by Mozilla. The policies still block every add-on that lumen did not install.
+  echo 'user_pref("xpinstall.signatures.required", false);'
   if [ "$mode" = tor ]; then
     gate=$(cat /run/lumen/socks 2>/dev/null) || { say "No Tor address found."; exit 1; }
     cat <<P
